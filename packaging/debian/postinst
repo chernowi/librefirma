@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    # Precompile so the first start is quick; failures here are harmless.
+    python3 -m compileall -q /usr/lib/librefirma >/dev/null 2>&1 || true
+fi

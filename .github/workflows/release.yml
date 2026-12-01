@@ -1,0 +1,124 @@
+name: Release
+
+# Push a tag like v0.2.0 to build the .debs, publish a GitHub release and
+# update the APT repository on GitHub Pages.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check version matches tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' librefirma/__init__.py)
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != version $v"; exit 1; }
+      - name: Build packages
+        run: |
+          packaging/build-deb.sh amd64 dist
+          packaging/build-deb.sh arm64 dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debs
+          path: dist/*.deb
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        image: ["ubuntu:24.04", "ubuntu:26.04", "debian:trixie"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: debs
+          path: dist
+      - name: Install with apt and run a signing smoke test
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y ./dist/librefirma_*_amd64.deb
+          python3 -I - <<'PY'
+          import sys, datetime as dt
+          sys.path[:0] = ["/usr/lib/librefirma", "/usr/lib/librefirma/vendor"]
+          import gi
+          gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1"); gi.require_version("Secret", "1")
+          from gi.repository import Adw, Secret
+          from cryptography import x509
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import rsa
+          from cryptography.hazmat.primitives.serialization import pkcs12
+          from cryptography.x509.oid import NameOID
+          import pypdfium2 as pdfium
+          from librefirma import certs, document, signing
+          now = dt.datetime.now(dt.timezone.utc)
+          key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+          name = x509.Name([x509.NameAttribute(NameOID.GIVEN_NAME, "ANA"),
+                            x509.NameAttribute(NameOID.SURNAME, "PEÑA"),
+                            x509.NameAttribute(NameOID.COMMON_NAME, "PEÑA ANA - 1Z")])
+          cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                  .public_key(key.public_key()).serial_number(1)
+                  .not_valid_before(now).not_valid_after(now + dt.timedelta(days=1))
+                  .sign(key, hashes.SHA256()))
+          open("/tmp/t.p12", "wb").write(pkcs12.serialize_key_and_certificates(
+              b"t", key, cert, None, serialization.BestAvailableEncryption(b"pw")))
+          c = certs.load_pkcs12("/tmp/t.p12", "pw")
+          assert c.holder_name == "Ana Peña", c.holder_name
+          doc = pdfium.PdfDocument.new(); doc.new_page(595, 842); doc.save("/tmp/in.pdf")
+          data = open("/tmp/in.pdf", "rb").read()
+          data = document.apply_edits(data, {}, [document.FreeText(0, (72, 72, 100, 16), "Hola", 11)],
+                                      [((0, 0, 595, 842), 0)])
+          out = signing.sign_bytes(data, c.signer, signing.Placement(0, (300, 700, 200, 54)), "Firmado")
+          sigs = document.analyse(out).signatures
+          assert sigs and sigs[0].intact, sigs
+          print("OK on", open("/etc/os-release").read().split("PRETTY_NAME=")[1].split("\n")[0])
+          PY
+
+  publish:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: debs
+          path: dist
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.deb --title "LibreFirma ${GITHUB_REF_NAME#v}" \
+            --notes "Install from the APT repository: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" \
+            || gh release upload "$GITHUB_REF_NAME" dist/*.deb --clobber
+      - name: Build signed APT repository
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          sudo apt-get install -y apt-utils
+          export GNUPGHOME="$(mktemp -d)"
+          echo "$APT_SIGNING_KEY" | gpg --batch --import
+          KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          packaging/make-apt-repo.sh dist site "$KEY"
+          sed "s|@BASE@|https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}|g" \
+            packaging/site/index.html > site/index.html
+          cp data/screenshot.png site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

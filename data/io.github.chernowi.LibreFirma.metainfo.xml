@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.chernowi.LibreFirma</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>LibreFirma</name>
+  <summary>Fill in and sign PDF documents</summary>
+  <description>
+    <p>
+      LibreFirma signs PDF documents with your personal digital certificate
+      (.p12 or .pfx), such as those issued by the FNMT. Click where the
+      signature should go and save a signed copy. The signature is a standard
+      PAdES signature that Adobe Reader and other validators accept.
+    </p>
+    <ul>
+      <li>Visible signature mark with your name and the date, read from the certificate</li>
+      <li>Certificate passwords kept in the system keyring</li>
+      <li>Fill in PDF forms and add text anywhere on the page</li>
+      <li>Shows existing signatures, certification and attachments, as found in apostilles</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.chernowi.LibreFirma.desktop</launchable>
+  <url type="homepage">https://github.com/chernowi/librefirma</url>
+  <url type="bugtracker">https://github.com/chernowi/librefirma/issues</url>
+  <developer id="io.github.chernowi">
+    <name>LibreFirma contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <mediatype>application/pdf</mediatype>
+  </provides>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/chernowi/librefirma/main/data/screenshot.png</image>
+      <caption>Filling in and signing a form</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.2.0" date="2026-12-01">
+      <description>
+        <p>Renamed to LibreFirma. Saved certificates and passwords, form filling, free text,
+        zoom, and support for certified documents, encrypted PDFs and attachments.</p>
+      </description>
+    </release>
+  </releases>
+</component>

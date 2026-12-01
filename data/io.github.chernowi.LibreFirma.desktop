@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=LibreFirma
+GenericName=PDF Signer
+Comment=Fill in and sign PDF documents with your digital certificate
+Exec=librefirma %f
+Icon=io.github.chernowi.LibreFirma
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+Keywords=sign;signature;firma;firmar;certificate;certificado;pdf;pades;form;apostille;apostilla;
+StartupNotify=true

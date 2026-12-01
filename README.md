@@ -1,0 +1,146 @@
+# LibreFirma
+
+A small Linux app for filling in and digitally signing PDF documents.
+
+![LibreFirma filling in and signing a form](data/screenshot.png)
+
+Open a PDF, fill in its fields, click where the signature should go and save
+a signed copy. The visible mark reads, by default:
+
+> Digitally signed by José María Peña García
+> on 01/12/2026
+
+The name comes from your certificate. LibreFirma uses the given name and
+surname fields when the certificate has them (FNMT, DNIe and most national
+CAs do), and falls back to the common name with any trailing ID number
+removed. You can change the wording; `{name}` and `{date}` are filled in when
+you sign.
+
+The signature is a standard PAdES signature made with
+[pyHanko](https://github.com/MatthiasValvekens/pyHanko). Adobe Reader,
+Autofirma/VALIDe, `pdfsig` and other validators can check it. Every change
+is saved as a new revision of the file, so earlier signatures stay valid.
+
+## Features
+
+- **Certificates you add once.** LibreFirma keeps its own copy of each
+  `.p12`/`.pfx` you add, and the password in your system keyring (GNOME
+  Keyring or KWallet). You are not asked again. Several certificates can be
+  added; pick one with a click.
+- **Forms.** Text fields, check boxes, radio buttons and drop-downs are
+  editable directly on the page. A document's own signature fields show as
+  "Click to sign here".
+- **Add Text** anywhere on the page, for documents without form fields.
+- **Signed and certified documents, apostilles.** The panel lists existing
+  signatures and whether the signed content is unchanged, the certification
+  level, and attachments. An e-apostille usually carries the apostilled
+  document as an attachment: open it from the panel to read or sign it.
+- **Protected PDFs.** Files with an owner password (restricted editing) can
+  be signed; files that need a password to open ask for it.
+- Zoom (Ctrl + scroll), keyboard shortcuts (Ctrl+?), light and dark themes.
+
+## Install
+
+### Ubuntu 24.04+ and Debian 13+
+
+Add the repository once:
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://chernowi.github.io/librefirma/librefirma.gpg | sudo tee /etc/apt/keyrings/librefirma.gpg >/dev/null
+printf 'Types: deb\nURIs: https://chernowi.github.io/librefirma\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/librefirma.gpg\n' | sudo tee /etc/apt/sources.list.d/librefirma.sources
+```
+
+Then:
+
+```bash
+sudo apt update && sudo apt install librefirma
+```
+
+Updates arrive with the rest of your system updates.
+
+### Other distributions
+
+```bash
+./install.sh
+```
+
+This installs for the current user only (no root), in
+`~/.local/share/librefirma-app`. It needs GTK 4, libadwaita 1.5+ and
+PyGObject from your distribution; the script tells you the package names if
+something is missing. `./install.sh --uninstall` removes it.
+
+## Use
+
+1. **Open** a PDF (button, Ctrl+O, drag and drop, or `librefirma file.pdf`).
+2. **Fill in** any fields, or use **Add Text** (Ctrl+T) to type anywhere.
+3. **Add Certificate…** in the side panel the first time. Tick
+   "Remember password" to keep it in the keyring.
+4. **Click** on the page to place the signature, or click one of the
+   document's signature fields. Drag the box to move it and the round handle
+   to resize it.
+5. **Sign Document…** saves a signed copy (`name-signed.pdf` by default).
+   **Save a Copy** (Ctrl+S) saves your edits without signing.
+
+### Certified documents
+
+A certified PDF (apostilles usually are) says which later changes keep the
+certification valid. When only "filling in and signing" is allowed, adding a
+*new* signature box makes PDF readers report the certification as broken.
+LibreFirma warns before doing that. Signing into an existing signature field
+and filling in form fields are fine.
+
+### Getting a .p12 file
+
+If your certificate is installed in Firefox: Settings › Privacy & Security ›
+View Certificates › Your Certificates › select it › Backup…. This saves a
+`.p12` file protected with a password you choose.
+
+## Limitations
+
+- Smart cards and the DNIe (PKCS#11) are not supported yet.
+- No trusted timestamp (PAdES B-T) or long-term validation data yet.
+- The signature panel checks that signed content is unchanged. It does not
+  check whether the signer's certificate is trusted.
+- XFA forms (the ones that only open properly in Adobe Reader) can be signed
+  but not filled in.
+
+## Development
+
+```bash
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m librefirma
+```
+
+Use the system Python (`/usr/bin/python3`); a conda or pyenv Python usually
+lacks the GTK bindings.
+
+```
+librefirma/app.py        window, side panel, dialogs
+librefirma/pageview.py   page canvas, form widgets, text boxes, signature box
+librefirma/document.py   reading signatures/attachments/fields, writing edits
+librefirma/signing.py    pyHanko signing and stamp layout
+librefirma/certs.py      PKCS#12 loading and name extraction
+librefirma/certstore.py  saved certificates, keyring passwords
+packaging/               .deb build, APT repository, website
+```
+
+### Releasing
+
+1. Bump `VERSION` in `librefirma/__init__.py`, the `<releases>` entry in the
+   metainfo file and `packaging/debian/changelog`.
+2. Tag and push: `git tag v0.2.1 && git push origin v0.2.1`.
+
+The Release workflow builds amd64 and arm64 `.deb`s, installs them in clean
+Ubuntu 24.04, Ubuntu 26.04 and Debian 13 containers and signs a test PDF,
+then publishes a GitHub release and the signed APT repository on GitHub
+Pages. It needs one secret, `APT_SIGNING_KEY`: an ASCII-armoured GPG private
+key without a passphrase, used only for signing the repository.
+
+To build a package locally: `packaging/build-deb.sh amd64`.
+
+## License
+
+MIT. The `.deb` bundles pyHanko (MIT), cryptography (Apache-2.0/BSD),
+pypdfium2 and PDFium (Apache-2.0/BSD) and uharfbuzz (Apache-2.0/MIT).

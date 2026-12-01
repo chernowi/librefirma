@@ -1,0 +1,9 @@
+# Bundled into /usr/lib/librefirma/vendor because the distro versions are too
+# old (Ubuntu 24.04 ships cryptography 41; pyHanko needs >= 48) or missing.
+# Only pure-Python, abi3 or ctypes wheels here, so one .deb works with any
+# Python 3.11+. Everything else comes from distro packages (see control).
+pyHanko==0.38.2
+pyhanko-certvalidator==0.33.0
+cryptography==50.0.2
+uharfbuzz==0.57.0
+pypdfium2==5.15.2

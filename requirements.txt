@@ -1,0 +1,2 @@
+pyHanko[opentype]>=0.38,<0.40
+pypdfium2>=4.30

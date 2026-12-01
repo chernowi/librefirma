@@ -1,0 +1,10 @@
+librefirma (0.2.0) stable; urgency=medium
+
+  * Renamed from Sello to LibreFirma.
+  * Certificates are kept by the app and their passwords in the system keyring.
+  * Fill in PDF form fields and add free text.
+  * Sign into existing signature fields; zoom.
+  * Show existing signatures, certification level and attachments.
+  * Sign PDFs protected with an owner password, or open ones with a user password.
+
+ -- LibreFirma <chernowi@users.noreply.github.com>  Tue, 01 Dec 2026 12:00:00 +0100

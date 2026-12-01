@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- sheet -->
+  <rect x="22" y="12" width="76" height="100" rx="7" fill="#c0bfbc"/>
+  <rect x="22" y="10" width="76" height="98" rx="7" fill="#f6f5f4"/>
+  <!-- text lines -->
+  <g fill="#c0bfbc">
+    <rect x="34" y="26" width="44" height="4" rx="2"/>
+    <rect x="34" y="36" width="52" height="4" rx="2"/>
+    <rect x="34" y="46" width="48" height="4" rx="2"/>
+    <rect x="34" y="56" width="30" height="4" rx="2"/>
+  </g>
+  <!-- handwritten-style signature stroke -->
+  <path d="M34 84c5-10 9-14 11-11s-4 12 0 12 7-13 10-12-1 10 3 10 6-6 9-6"
+        fill="none" stroke="#3d3846" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="34" y="92" width="34" height="2" rx="1" fill="#9a9996"/>
+  <!-- seal -->
+  <circle cx="92" cy="90" r="25" fill="#a51d2d"/>
+  <circle cx="92" cy="88" r="25" fill="#e01b24"/>
+  <circle cx="92" cy="88" r="18.5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>
+  <path d="M83 88.5l6.5 6.5 12-13" fill="none" stroke="#fff" stroke-width="5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
