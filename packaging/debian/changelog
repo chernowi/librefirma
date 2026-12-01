@@ -1,3 +1,10 @@
+librefirma (0.2.4) stable; urgency=medium
+
+  * One-command installer: curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh
+    sets up the APT repository on Debian/Ubuntu and installs per user elsewhere.
+
+ -- LibreFirma <chernowi@users.noreply.github.com>  Tue, 01 Dec 2026 18:00:00 +0100
+
 librefirma (0.2.3) stable; urgency=medium
 
   * First published package with the changes of 0.2.1 and 0.2.2 (their

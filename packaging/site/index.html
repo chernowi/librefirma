@@ -25,7 +25,16 @@
   <p class="lead">Fill in and sign PDF documents with your digital certificate.</p>
   <img src="screenshot.png" alt="LibreFirma signing a form">
 
-  <h2>Install on Ubuntu 24.04+ or Debian 13+</h2>
+  <h2>Install</h2>
+<pre><code>curl -fsSL @BASE@/install.sh | sh</code></pre>
+  <p>On Ubuntu 24.04+, Debian 13+ and their derivatives this adds the APT repository below
+  and installs the package, so updates come with your system updates. On other distributions
+  (Fedora, Arch…) it installs for your user only; it needs GTK 4 and libadwaita 1.5+ from
+  your distribution and tells you what to install if they are missing.</p>
+  <p class="small"><a href="install.sh">Read the script</a> before running it if you prefer.
+  Add <code>sh -s -- --uninstall</code> instead of <code>sh</code> to remove LibreFirma.</p>
+
+  <h2>Install by hand on Ubuntu 24.04+ or Debian 13+</h2>
   <p>Add the repository once:</p>
 <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL @BASE@/librefirma.gpg | sudo tee /etc/apt/keyrings/librefirma.gpg &gt;/dev/null
@@ -38,6 +47,8 @@ sudo apt install librefirma</code></pre>
   <a href="https://github.com/Chernowi/librefirma/releases">GitHub release</a>.</p>
 
   <h2>Remove</h2>
+<pre><code>curl -fsSL @BASE@/install.sh | sh -s -- --uninstall</code></pre>
+  <p>or, for an install made by hand:</p>
 <pre><code>sudo apt remove librefirma
 sudo rm /etc/apt/sources.list.d/librefirma.sources /etc/apt/keyrings/librefirma.gpg</code></pre>
 

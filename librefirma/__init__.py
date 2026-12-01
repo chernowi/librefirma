@@ -2,5 +2,5 @@
 
 APP_ID = "io.github.chernowi.LibreFirma"
 APP_NAME = "LibreFirma"
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 WEBSITE = "https://github.com/chernowi/librefirma"

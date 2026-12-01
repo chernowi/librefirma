@@ -36,6 +36,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.4" date="2026-12-01">
+      <description>
+        <p>New one-command installer for any Linux distribution. No changes to the app.</p>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-12-01">
       <description>
         <p>Packaging release with the changes of 0.2.1 and 0.2.2: opens e-Apostilles,

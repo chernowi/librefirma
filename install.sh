@@ -59,7 +59,7 @@ Install them with your package manager, then run this script again:
 
   Fedora:  sudo dnf install python3-gobject gtk4 libadwaita libsecret
   Arch:    sudo pacman -S python-gobject python-cairo gtk4 libadwaita libsecret
-  Debian/Ubuntu: use the APT repository instead (see README).
+  Debian/Ubuntu: needs Ubuntu 24.04+ or Debian 13+, which use the APT repository.
 MSG
     exit 1
 fi

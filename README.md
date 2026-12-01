@@ -41,9 +41,28 @@ is saved as a new revision of the file, so earlier signatures stay valid.
 
 ## Install
 
-### Ubuntu 24.04+ and Debian 13+
+```bash
+curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh
+```
 
-Add the repository once:
+On Ubuntu 24.04+, Debian 13+ and their derivatives this adds the signed APT
+repository and installs the package (it asks for your password via `sudo`), so
+updates arrive with the rest of your system updates. On other distributions it
+installs for the current user only, without root, in
+`~/.local/share/librefirma-app`; that needs GTK 4, libadwaita 1.5+ and
+PyGObject from your distribution, and the installer tells you the package
+names if something is missing.
+
+Options go after `sh -s --`:
+
+```bash
+curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh -s -- --user       # per-user, even on Debian/Ubuntu
+curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh -s -- --uninstall
+```
+
+### By hand
+
+Ubuntu 24.04+ and Debian 13+: add the repository once,
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -51,24 +70,14 @@ curl -fsSL https://chernowi.github.io/librefirma/librefirma.gpg | sudo tee /etc/
 printf 'Types: deb\nURIs: https://chernowi.github.io/librefirma\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/librefirma.gpg\n' | sudo tee /etc/apt/sources.list.d/librefirma.sources
 ```
 
-Then:
+then:
 
 ```bash
 sudo apt update && sudo apt install librefirma
 ```
 
-Updates arrive with the rest of your system updates.
-
-### Other distributions
-
-```bash
-./install.sh
-```
-
-This installs for the current user only (no root), in
-`~/.local/share/librefirma-app`. It needs GTK 4, libadwaita 1.5+ and
-PyGObject from your distribution; the script tells you the package names if
-something is missing. `./install.sh --uninstall` removes it.
+Other distributions, from a checkout of this repository: `./install.sh`
+(`./install.sh --uninstall` removes it).
 
 ## Use
 
