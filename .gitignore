@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
-dist/
-site/
+/dist/
+/site/
 *.deb
 # never commit repository signing keys
 *.key

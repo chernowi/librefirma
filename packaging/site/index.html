@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LibreFirma — fill in and sign PDFs on Linux</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #5e5e66; --bg: #fafafa; --code: #f0f0f2; --line: #e2e2e6; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --muted: #a0a0aa; --bg: #19191c; --code: #26262b; --line: #34343a; } }
+  body { margin: 0; font: 16px/1.55 system-ui, "Cantarell", "Noto Sans", sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 24px 80px; }
+  h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.15rem; margin: 40px 0 8px; }
+  p { margin: 8px 0; } .lead { color: var(--muted); font-size: 1.1rem; margin-bottom: 28px; }
+  img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 0.86rem; line-height: 1.5; }
+  code { font-family: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace; }
+  .small { color: var(--muted); font-size: 0.9rem; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LibreFirma</h1>
+  <p class="lead">Fill in and sign PDF documents with your digital certificate.</p>
+  <img src="screenshot.png" alt="LibreFirma signing a form">
+
+  <h2>Install on Ubuntu 24.04+ or Debian 13+</h2>
+  <p>Add the repository once:</p>
+<pre><code>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL @BASE@/librefirma.gpg | sudo tee /etc/apt/keyrings/librefirma.gpg &gt;/dev/null
+printf 'Types: deb\nURIs: @BASE@\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/librefirma.gpg\n' \
+  | sudo tee /etc/apt/sources.list.d/librefirma.sources</code></pre>
+  <p>Then install it, and get updates with the rest of your system:</p>
+<pre><code>sudo apt update
+sudo apt install librefirma</code></pre>
+  <p class="small">Packages for amd64 and arm64. The .deb files are also attached to each
+  <a href="https://github.com/Chernowi/librefirma/releases">GitHub release</a>.</p>
+
+  <h2>Remove</h2>
+<pre><code>sudo apt remove librefirma
+sudo rm /etc/apt/sources.list.d/librefirma.sources /etc/apt/keyrings/librefirma.gpg</code></pre>
+
+  <p class="small"><a href="https://github.com/Chernowi/librefirma">Source code</a> · MIT license</p>
+</main>
+</body>
+</html>
