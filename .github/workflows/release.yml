@@ -47,6 +47,13 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
+          # archive.ubuntu.com is sometimes unreachable from GitHub's runners;
+          # the Azure mirror (used by GitHub's own Ubuntu images) is not.
+          if grep -q '^ID=ubuntu' /etc/os-release; then
+            sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' \
+              /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          fi
+          echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80retries
           apt-get update
           apt-get install -y ./dist/librefirma_*_amd64.deb
           python3 -I - <<'PY'

@@ -36,6 +36,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.3" date="2026-12-01">
+      <description>
+        <p>Packaging release with the changes of 0.2.1 and 0.2.2: opens e-Apostilles,
+        clearer side panel and text boxes, and a Back button for attached PDFs.</p>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-12-01">
       <description>
         <p>After opening a PDF attached to another one, such as the documents inside an
