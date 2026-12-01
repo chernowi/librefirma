@@ -50,9 +50,14 @@ CSS = """
 
 .free-text { border-radius: 2px; padding: 0; }
 .free-text-entry { color: #111; caret-color: #111; padding: 0 2px; min-height: 0; background: none; }
-.free-text-grip { opacity: 0; color: @accent_color; -gtk-icon-size: 12px; min-width: 16px; }
+.free-text-grip, .free-text-remove { opacity: 0; color: @accent_color; -gtk-icon-size: 12px; min-width: 16px; }
+.free-text-remove { padding: 0; min-height: 16px; margin: 0; border-radius: 999px; }
 .free-text:hover, .free-text:focus-within { outline: 1px dashed alpha(@accent_color, 0.8); }
-.free-text:hover .free-text-grip, .free-text:focus-within .free-text-grip { opacity: 1; }
+/* while editing, lift the text off the page so it stays readable */
+.free-text:focus-within { background-color: alpha(white, 0.92); outline-style: solid; }
+.free-text:hover .free-text-grip, .free-text:focus-within .free-text-grip,
+.free-text:hover .free-text-remove, .free-text:focus-within .free-text-remove { opacity: 1; }
+.hint-pill spinbutton { min-height: 28px; }
 """
 
 PLACEHOLDER_NAME = "Your Name"
@@ -126,7 +131,7 @@ class Window(Adw.ApplicationWindow):
 
         self.split = Adw.OverlaySplitView(
             sidebar_position=Gtk.PackType.END,
-            min_sidebar_width=300, max_sidebar_width=380, sidebar_width_fraction=0.3,
+            min_sidebar_width=320, max_sidebar_width=400, sidebar_width_fraction=0.32,
         )
         self.toasts.set_child(self.split)
         self.split.set_content(self._build_content())
@@ -197,6 +202,7 @@ class Window(Adw.ApplicationWindow):
         self.page_view.connect("placement-changed", lambda *_: self._refresh_state())
         self.page_view.connect("edits-changed", lambda *_: self._refresh_state())
         self.page_view.connect("tool-done", lambda *_: self.text_toggle.set_active(False))
+        self.page_view.connect("text-selected", self._on_text_selected)
         self.scroller = Gtk.ScrolledWindow(child=self.page_view)
         scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         scroll.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -539,8 +545,17 @@ class Window(Adw.ApplicationWindow):
         self._refresh_state()
 
     def _on_text_size(self, spin):
+        if getattr(self, "_syncing_size", False):
+            return
         self.page_view.text_size = spin.get_value()
         self.settings["text_size"] = spin.get_value()
+        self.page_view.resize_selected_text(spin.get_value())
+
+    def _on_text_selected(self, _pv, size):
+        # Show the selected box's size, without resizing anything.
+        self._syncing_size = True
+        self.size_spin.set_value(size)
+        self._syncing_size = False
 
     # ---- what the document contains ------------------------------------
 
@@ -558,19 +573,27 @@ class Window(Adw.ApplicationWindow):
             level = info.certification_level
             if level:
                 text = {
-                    1: "No changes are allowed, so it can't be signed.",
-                    2: "Filling in fields and signing its signature fields keep the certification valid.",
-                    3: "Filling in, signing and comments keep the certification valid.",
+                    1: "No changes allowed. It can't be signed.",
+                    2: "Allows filling in fields and signing its signature fields.",
+                    3: "Allows filling in fields, signing and comments.",
                 }.get(level, "")
                 row = Adw.ActionRow(title="Certified document", subtitle=text)
                 row.add_prefix(Gtk.Image(icon_name="security-high-symbolic"))
                 add(row)
 
             for sig in info.signatures:
+                tip = ("This checks that the signed content is unchanged. "
+                       "It does not check whether the signer's certificate is trusted.")
                 if sig.intact is False:
                     state, icon = "Signature is broken", "dialog-warning-symbolic"
                 elif sig.modified_after:
-                    state, icon = "Changed after signing", "dialog-warning-symbolic"
+                    # pyHanko could not classify a later revision as an allowed
+                    # change. The signed bytes themselves are intact.
+                    state, icon = "Signed content intact · later changes not verified", \
+                        "security-medium-symbolic"
+                    tip = ("The signed content is unchanged, but the document was updated after "
+                           "this signature in a way LibreFirma can't classify. Adobe Reader can "
+                           "tell whether those changes are allowed. " + tip.split(". ", 1)[1])
                 elif sig.intact:
                     state, icon = "Unchanged since signing", "emblem-ok-symbolic"
                 else:
@@ -578,9 +601,8 @@ class Window(Adw.ApplicationWindow):
                 kind = "Certified" if sig.certifying else "Signed"
                 row = Adw.ActionRow(
                     title=_esc(sig.signer),
-                    subtitle=_esc(f"{kind} {_date(sig.signed_at)} · {state}"),
-                    tooltip_text=("This checks that the signed content is unchanged. "
-                                  "It does not check whether the signer's certificate is trusted."),
+                    subtitle=_esc(f"{kind} {_date(sig.signed_at)}\n{state}"),
+                    tooltip_text=tip,
                 )
                 row.add_prefix(Gtk.Image(icon_name=icon))
                 add(row)
@@ -600,17 +622,24 @@ class Window(Adw.ApplicationWindow):
 
             for att in info.attachments:
                 sub = " · ".join(x for x in (att.description, _size(att.size)) if x)
-                row = Adw.ActionRow(title=_esc(att.name), subtitle=_esc(sub))
+                # Long file names and descriptions are common (apostilles):
+                # keep them to a line or two and show the rest on hover.
+                row = Adw.ActionRow(title=_esc(att.name), subtitle=_esc(sub),
+                                    title_lines=1, subtitle_lines=2,
+                                    tooltip_text=f"{att.name}\n{sub}" if sub else att.name)
                 row.add_prefix(Gtk.Image(icon_name="mail-attachment-symbolic"))
                 if att.data is not None:
-                    open_b = Gtk.Button(label="Open", valign=Gtk.Align.CENTER)
-                    open_b.connect("clicked", lambda _b, a=att: self._open_attachment(a))
+                    is_pdf = Path(att.name).suffix.lower() == ".pdf"
+                    row.set_activatable(True)
+                    row.connect("activated", lambda _r, a=att: self._open_attachment(a))
                     save_b = Gtk.Button(icon_name="document-save-as-symbolic",
-                                        valign=Gtk.Align.CENTER, tooltip_text="Save a copy")
+                                        valign=Gtk.Align.CENTER, tooltip_text="Save a copy…")
                     save_b.add_css_class("flat")
                     save_b.connect("clicked", lambda _b, a=att: self._save_attachment(a))
                     row.add_suffix(save_b)
-                    row.add_suffix(open_b)
+                    row.add_suffix(Gtk.Image(
+                        icon_name="go-next-symbolic" if is_pdf else "adw-external-link-symbolic",
+                        tooltip_text="Open in LibreFirma" if is_pdf else "Open"))
                 add(row)
 
         self.doc_group.set_visible(bool(self._doc_rows))
@@ -880,6 +909,11 @@ class Window(Adw.ApplicationWindow):
         can_edit = has_doc and info is not None and info.error is None
         self.a_save.set_enabled(bool(can_edit and pv.has_edits and not self._busy))
         self.text_toggle.set_sensitive(bool(can_edit and info.can_add_text))
+        if can_edit and not info.can_add_text:
+            self.text_toggle.set_tooltip_text(
+                "This document is certified: adding text would invalidate the certification")
+        else:
+            self.text_toggle.set_tooltip_text("Add text anywhere on the page (Ctrl+T)")
 
         # Floating hint over the page.
         self.size_spin.set_visible(text_mode)
@@ -887,7 +921,7 @@ class Window(Adw.ApplicationWindow):
         if not has_doc:
             self.hint.set_visible(False)
         elif text_mode:
-            self.hint_label.set_label("Click where the text should go · Size")
+            self.hint_label.set_label("Click to add text · Esc when done · Size")
             self.hint.set_visible(True)
         elif placement is None:
             empties = pv.empty_signature_fields()

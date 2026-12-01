@@ -254,6 +254,9 @@ def sign_bytes(
     finally:
         doc.close()
 
+    from . import pdfcompat
+
+    pdfcompat.install()  # before the reader picks a security handler
     out = io.BytesIO()
     try:
         writer = IncrementalPdfFileWriter(io.BytesIO(data), strict=False)

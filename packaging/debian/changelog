@@ -1,3 +1,17 @@
+librefirma (0.2.1) stable; urgency=medium
+
+  * Open PDFs encrypted with AES-256 revision 5 (e-Apostilles from the UK FCDO
+    and other iText-based services), which asked for a password before.
+  * Side panel: attachment names and descriptions no longer wrap letter by
+    letter; click an attachment to open it. Clearer signature status lines.
+  * A certification signature followed by changes pyHanko cannot classify is
+    shown as "later changes not verified" instead of "changed after signing".
+  * Add Text: the box being edited gets a light background, a remove button,
+    and the size control resizes it. The button explains when certification
+    prevents adding text.
+
+ -- LibreFirma <chernowi@users.noreply.github.com>  Tue, 01 Dec 2026 14:00:00 +0100
+
 librefirma (0.2.0) stable; urgency=medium
 
   * Renamed from Sello to LibreFirma.

@@ -86,6 +86,8 @@ class PageView(Gtk.Widget):
         "placement-changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "edits-changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "tool-done": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        # a text box got focus; carries its size in points
+        "text-selected": (GObject.SignalFlags.RUN_FIRST, None, (float,)),
     }
 
     def __init__(self):
@@ -105,6 +107,7 @@ class PageView(Gtk.Widget):
         self.values: dict[str, str] = {}
         self._original: dict[str, str] = {}
         self.texts: list[TextItem] = []
+        self.selected_text: TextItem | None = None
         self._children: list[_Child] = []
         self._pages: list[tuple] = []  # (display size, cropbox, rotation)
 
@@ -141,6 +144,7 @@ class PageView(Gtk.Widget):
         self.values = {}
         self._original = {}
         self.texts = []
+        self.selected_text = None
         self._texture = None
         self._texture_key = None
         self._pages = []
@@ -348,8 +352,15 @@ class PageView(Gtk.Widget):
         text = Gtk.Text(css_classes=["free-text-entry"], hexpand=True)
         text.set_text(item.text)
         text.update_property([Gtk.AccessibleProperty.LABEL], ["Text box"])
+        remove = Gtk.Button(icon_name="window-close-symbolic", css_classes=["flat", "free-text-remove"],
+                            tooltip_text="Remove this text", valign=Gtk.Align.CENTER,
+                            focus_on_click=False)
+        remove.update_property([Gtk.AccessibleProperty.LABEL], ["Remove text"])
+        remove.connect("clicked", lambda _b: self._remove_text_item(item))
         box.append(grip)
         box.append(text)
+        box.append(remove)
+        box._text = text
 
         def changed(t):
             item.text = t.get_text()
@@ -364,6 +375,11 @@ class PageView(Gtk.Widget):
             if not item.text.strip():
                 GLib.idle_add(self._remove_text_item, item)
 
+        def entered(_c):
+            self.selected_text = item
+            self.emit("text-selected", item.size)
+
+        focus_ctl.connect("enter", entered)
         focus_ctl.connect("leave", left)
         text.add_controller(focus_ctl)
 
@@ -394,6 +410,8 @@ class PageView(Gtk.Widget):
             GLib.idle_add(text.grab_focus)
 
     def _remove_text_item(self, item: TextItem):
+        if self.selected_text is item:
+            self.selected_text = None
         if item in self.texts:
             self.texts.remove(item)
         for c in list(self._children):
@@ -403,6 +421,15 @@ class PageView(Gtk.Widget):
         self.queue_allocate()
         self.emit("edits-changed")
         return GLib.SOURCE_REMOVE
+
+    def resize_selected_text(self, size: float):
+        """Apply a new size to the text box being edited, if any."""
+        item = self.selected_text
+        if item is None or item not in self.texts or item.size == size:
+            return
+        item.size = size
+        self.queue_allocate()
+        self.emit("edits-changed")
 
     def add_text_at(self, u: float, v: float):
         item = TextItem(self.page_index, u, max(0, v - self.text_size * 0.75), self.text_size)
@@ -454,11 +481,11 @@ class PageView(Gtk.Widget):
             if c.kind == "free-text":
                 min_w, nat_w, _, _ = c.widget.measure(Gtk.Orientation.HORIZONTAL, -1)
                 min_h, nat_h, _, _ = c.widget.measure(Gtk.Orientation.VERTICAL, -1)
-                grip_w = 16
+                grip_w = remove_w = 16
                 rect = Gdk.Rectangle()
                 rect.x = round(ox + u * s) - grip_w
                 rect.y = round(oy + v * s)
-                rect.width = max(min_w, round(w * s) + grip_w + 4)
+                rect.width = max(min_w, round(w * s) + grip_w + remove_w + 4)
                 rect.height = max(min_h, round(h * s))
             else:
                 min_w, _, _, _ = c.widget.measure(Gtk.Orientation.HORIZONTAL, -1)
@@ -473,7 +500,7 @@ class PageView(Gtk.Widget):
     def _apply_font(self, widget, px):
         target = widget
         if isinstance(widget, Gtk.Box):  # free text: the Gtk.Text inside
-            target = widget.get_last_child()
+            target = widget._text
         if getattr(target, "_font_px", None) == round(px, 1):
             return
         target._font_px = round(px, 1)

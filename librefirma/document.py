@@ -112,6 +112,9 @@ class DocumentInfo:
 def _reader(data: bytes, password: str | None):
     from pyhanko.pdf_utils.reader import PdfFileReader
 
+    from . import pdfcompat
+
+    pdfcompat.install()
     reader = PdfFileReader(io.BytesIO(data), strict=False)
     if reader.encrypted:
         from pyhanko.pdf_utils.crypt import AuthStatus
@@ -521,6 +524,9 @@ def apply_edits(
     if not values and not texts:
         return data
 
+    from . import pdfcompat
+
+    pdfcompat.install()  # before the reader picks a security handler
     w = IncrementalPdfFileWriter(io.BytesIO(data), strict=False)
     signing.open_encrypted(w, password)
     root = w.root

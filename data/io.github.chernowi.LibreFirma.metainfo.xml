@@ -36,6 +36,14 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.1" date="2026-12-01">
+      <description>
+        <p>Opens e-Apostilles and other PDFs encrypted with the older AES-256 scheme
+        (revision 5). Clearer side panel: long attachment names no longer squeeze the text,
+        and attachments open with a click. Text boxes are easier to edit: readable while
+        typing, a remove button, and the size control applies to the selected box.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-01">
       <description>
         <p>Renamed to LibreFirma. Saved certificates and passwords, form filling, free text,
