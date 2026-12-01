@@ -115,6 +115,9 @@ class Window(Adw.ApplicationWindow):
         self._analysis_token = 0
         self._closing_ok = False
         self._busy = False
+        # Documents the current one was opened from as an attachment:
+        # (path, password, page index), innermost last. Back pops one.
+        self._parents: list[tuple[Path, str | None, int]] = []
 
         self._build()
         self._install_actions()
@@ -153,6 +156,9 @@ class Window(Adw.ApplicationWindow):
 
         open_btn = Gtk.Button(action_name="win.open", tooltip_text="Open a PDF (Ctrl+O)")
         open_btn.set_child(Adw.ButtonContent(icon_name="document-open-symbolic", label="Open"))
+        self.back_btn = Gtk.Button(icon_name="go-previous-symbolic", action_name="win.back",
+                                   visible=False)
+        header.pack_start(self.back_btn)
         header.pack_start(open_btn)
 
         self.text_toggle = Gtk.ToggleButton(tooltip_text="Add text anywhere on the page (Ctrl+T)")
@@ -362,6 +368,7 @@ class Window(Adw.ApplicationWindow):
 
         add("open", self._choose_pdf, ["<Control>o"])
         self.a_save = add("save", self._save_copy, ["<Control>s"])
+        self.a_back = add("back", self._go_back, ["<Alt>Up", "<Alt>BackSpace"])
         self.a_close = add("close-doc", lambda: self._confirm_discard(self.close_document), ["<Control>w"])
         self.a_sign = add("sign", self._sign, ["<Control>Return"])
         self.a_prev = add("prev-page", lambda: self._go_page(-1), ["Page_Up", "<Alt>Left"])
@@ -402,7 +409,10 @@ class Window(Adw.ApplicationWindow):
         if path:
             self._confirm_discard(lambda: self._open_now(path))
 
-    def _open_now(self, path: str, password: str | None = None):
+    def _open_now(self, path: str, password: str | None = None,
+                  parents: list | None = None, page: int = 0):
+        """Show `path`. `parents` is the back stack for the new document:
+        None for a document opened on its own, which clears it."""
         import pypdfium2 as pdfium
 
         name = Path(path).name
@@ -410,7 +420,7 @@ class Window(Adw.ApplicationWindow):
             doc = pdfium.PdfDocument(path, password=password)
         except pdfium.PdfiumError as e:
             if "password" in str(e).lower():
-                self._ask_pdf_password(path, retry=password is not None)
+                self._ask_pdf_password(path, retry=password is not None, parents=parents)
             else:
                 self._alert("Couldn't Open the Document", f"{name}: {e}")
             return
@@ -428,9 +438,13 @@ class Window(Adw.ApplicationWindow):
         self.pdf = doc
         self.pdf_path = Path(path)
         self.pdf_password = password
+        self._parents = list(parents or [])
         self.info = None
-        self.settings["last_folder"] = str(self.pdf_path.parent)
+        if not self._parents:  # not the attachment cache
+            self.settings["last_folder"] = str(self.pdf_path.parent)
         self.page_view.set_document(doc)
+        if page:
+            self.page_view.set_page(min(page, len(doc) - 1))
         self.stack.set_visible_child_name("doc")
         self.page_view.grab_focus()
         self._refresh_document_group()
@@ -464,7 +478,7 @@ class Window(Adw.ApplicationWindow):
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _ask_pdf_password(self, path: str, retry: bool):
+    def _ask_pdf_password(self, path: str, retry: bool, parents: list | None = None):
         dialog = Adw.AlertDialog(
             heading="Password Protected",
             body=("Wrong password. Try again." if retry
@@ -481,7 +495,7 @@ class Window(Adw.ApplicationWindow):
         def on_response(_d, response):
             if response == "open":
                 pw = entry.get_text()
-                GLib.idle_add(lambda: self._open_now(path, pw) and False)
+                GLib.idle_add(lambda: self._open_now(path, pw, parents) and False)
 
         dialog.connect("response", on_response)
         dialog.present(self)
@@ -496,6 +510,7 @@ class Window(Adw.ApplicationWindow):
         self.pdf = None
         self.pdf_path = None
         self.pdf_password = None
+        self._parents = []
         self.info = None
         self.stack.set_visible_child_name("empty")
         self._refresh_document_group()
@@ -515,6 +530,12 @@ class Window(Adw.ApplicationWindow):
         dialog.set_close_response("cancel")
         dialog.connect("response", lambda _d, r: then() if r == "discard" else None)
         dialog.present(self)
+
+    def _go_back(self):
+        if not self._parents:
+            return
+        *rest, (path, password, page) = self._parents
+        self._confirm_discard(lambda: self._open_now(str(path), password, rest, page))
 
     def _go_page(self, delta):
         if self.pdf is None:
@@ -656,7 +677,8 @@ class Window(Adw.ApplicationWindow):
     def _open_attachment(self, att):
         path = self._attachment_path(att)
         if path.suffix.lower() == ".pdf":
-            self.open_file(str(path))
+            parents = self._parents + [(self.pdf_path, self.pdf_password, self.page_view.page_index)]
+            self._confirm_discard(lambda: self._open_now(str(path), None, parents))
         else:
             self._launch(path)
 
@@ -892,7 +914,13 @@ class Window(Adw.ApplicationWindow):
             n = pv.n_pages
             name = self.pdf_path.name
             self.title.set_title(("• " if pv.has_edits else "") + name)
-            self.title.set_subtitle(f"{n} page" if n == 1 else f"{n} pages")
+            pages = f"{n} page" if n == 1 else f"{n} pages"
+            if self._parents:
+                parent = self._parents[-1][0].name
+                self.title.set_subtitle(f"Attached to {parent} · {pages}")
+                self.back_btn.set_tooltip_text(f"Back to {parent} (Alt+↑)")
+            else:
+                self.title.set_subtitle(pages)
             idx = pv.page_index
             self.page_label.set_label(f"{idx + 1} / {n}")
             self.page_box.set_visible(n > 1)
@@ -906,6 +934,8 @@ class Window(Adw.ApplicationWindow):
             self.a_prev.set_enabled(False)
             self.a_next.set_enabled(False)
         self.a_close.set_enabled(has_doc)
+        self.back_btn.set_visible(bool(has_doc and self._parents))
+        self.a_back.set_enabled(bool(has_doc and self._parents))
         can_edit = has_doc and info is not None and info.error is None
         self.a_save.set_enabled(bool(can_edit and pv.has_edits and not self._busy))
         self.text_toggle.set_sensitive(bool(can_edit and info.can_add_text))
@@ -1121,6 +1151,7 @@ def _shortcuts_window():
     rows = [
         ("Document", [("Open", "&lt;Control&gt;o"), ("Save a copy", "&lt;Control&gt;s"),
                       ("Sign", "&lt;Control&gt;Return"), ("Close", "&lt;Control&gt;w"),
+                      ("Back to the document an attachment came from", "&lt;Alt&gt;Up"),
                       ("Previous / next page", "Page_Up Page_Down"),
                       ("Zoom in / out", "&lt;Control&gt;plus &lt;Control&gt;minus"),
                       ("Fit page", "&lt;Control&gt;0")]),

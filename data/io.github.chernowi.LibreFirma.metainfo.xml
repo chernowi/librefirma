@@ -36,6 +36,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.2" date="2026-12-01">
+      <description>
+        <p>After opening a PDF attached to another one, such as the documents inside an
+        e-Apostille, a Back button returns to the document it came from.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-01">
       <description>
         <p>Opens e-Apostilles and other PDFs encrypted with the older AES-256 scheme
