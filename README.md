@@ -47,16 +47,20 @@ curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh
 
 On Ubuntu 24.04+, Debian 13+ and their derivatives this adds the signed APT
 repository and installs the package (it asks for your password via `sudo`), so
-updates arrive with the rest of your system updates. On other distributions it
-installs for the current user only, without root, in
-`~/.local/share/librefirma-app`; that needs GTK 4, libadwaita 1.5+ and
-PyGObject from your distribution, and the installer tells you the package
-names if something is missing.
+updates arrive with the rest of your system updates.
+
+Everywhere else (Ubuntu 22.04 and 23.x, Debian 12, Fedora, Arch, ...) it
+installs the Flatpak, which brings its own GTK and libadwaita, and installs
+Flatpak itself first if needed. Updates then come through `flatpak update` and
+your software center. On an Ubuntu release past its end of life it first
+offers to point APT at `old-releases.ubuntu.com`, where those releases'
+packages now live.
 
 Options go after `sh -s --`:
 
 ```bash
-curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh -s -- --user       # per-user, even on Debian/Ubuntu
+curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh -s -- --flatpak    # Flatpak even where the .deb works
+curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh -s -- --user       # per-user from source, system GTK, no root
 curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh -s -- --uninstall
 ```
 

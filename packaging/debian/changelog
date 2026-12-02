@@ -1,3 +1,13 @@
+librefirma (0.2.5) stable; urgency=medium
+
+  * Flatpak build, published as a signed Flatpak repository, for systems
+    whose libadwaita is older than 1.5 (Ubuntu 22.04 and 23.x, Debian 12).
+  * The one-command installer falls back to the Flatpak there, and offers to
+    move end-of-life Ubuntu releases to old-releases.ubuntu.com.
+  * Saving works when only the chosen file is visible (Flatpak portal).
+
+ -- LibreFirma <chernowi@users.noreply.github.com>  Wed, 02 Dec 2026 14:00:00 +0100
+
 librefirma (0.2.4) stable; urgency=medium
 
   * One-command installer: curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh

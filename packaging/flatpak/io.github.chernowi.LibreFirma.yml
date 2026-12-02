@@ -1,0 +1,64 @@
+# Flatpak build of LibreFirma, for systems whose own GTK/libadwaita are too
+# old for the .deb (Ubuntu 22.04 and 23.x, Debian 12, ...) or that aren't
+# Debian-based. The release workflow builds it for x86_64 and aarch64 and
+# publishes a signed Flatpak repository next to the APT one on GitHub Pages.
+#
+#   flatpak-builder --user --install --force-clean build packaging/flatpak/io.github.chernowi.LibreFirma.yml
+app-id: io.github.chernowi.LibreFirma
+runtime: org.gnome.Platform
+runtime-version: '51'
+branch: stable
+sdk: org.gnome.Sdk
+command: librefirma
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Signed copies are saved next to the original by default, so the app
+  # needs the folders documents live in, not only the file the portal hands
+  # over. Passwords go through the Secret portal (libsecret does that by
+  # itself inside Flatpak).
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/run/media
+  - --filesystem=/mnt
+cleanup:
+  - /bin/normalizer
+  - /bin/qr
+  - '*.pyc'
+modules:
+  - name: python-deps
+    buildsystem: simple
+    build-options:
+      # pip fetches the wheels pinned below. This repository is self-hosted,
+      # so network access at build time is acceptable here.
+      build-args:
+        - --share=network
+    build-commands:
+      - "pip3 install --no-cache-dir --only-binary=:all: --prefix=/app -r vendor-requirements.txt -r requirements.txt"
+    sources:
+      - type: file
+        path: ../../requirements.txt
+      - type: file
+        path: ../vendor-requirements.txt
+
+  - name: librefirma
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/librefirma
+      - cp -r librefirma /app/lib/librefirma/
+      - install -Dm755 packaging/librefirma.sh /app/bin/librefirma
+      - install -Dm644 data/io.github.chernowi.LibreFirma.desktop -t /app/share/applications
+      - install -Dm644 data/io.github.chernowi.LibreFirma.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 data/io.github.chernowi.LibreFirma.svg -t /app/share/icons/hicolor/scalable/apps
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .github
+          - build
+          - dist
+          - site
+          - .flatpak-builder

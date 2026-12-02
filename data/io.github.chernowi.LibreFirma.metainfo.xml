@@ -36,6 +36,12 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.5" date="2026-12-02">
+      <description>
+        <p>Available as a Flatpak for systems with an older libadwaita, such as Ubuntu 22.04
+        and 23.x; the one-command installer picks it automatically.</p>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-12-01">
       <description>
         <p>New one-command installer for any Linux distribution. No changes to the app.</p>

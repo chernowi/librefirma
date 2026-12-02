@@ -304,7 +304,14 @@ def write_atomic(dest: str | Path, data: bytes) -> Path:
     and so overwriting the document being edited is safe."""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".librefirma-", suffix=".pdf", dir=dest.parent)
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".librefirma-", suffix=".pdf", dir=dest.parent)
+    except PermissionError:
+        # Inside a sandbox (Flatpak) a file chosen through the document
+        # portal may be the only thing visible in its folder, so no sibling
+        # temporary file can be made. Write it in place instead.
+        dest.write_bytes(data)
+        return dest
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)

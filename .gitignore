@@ -7,3 +7,6 @@ __pycache__/
 *.key
 *.sec
 private-keys*/
+/.flatpak-builder/
+/build/
+/flatpak-repo/

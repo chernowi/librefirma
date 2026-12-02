@@ -36,9 +36,10 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        image: ["ubuntu:24.04", "ubuntu:26.04", "debian:trixie"]
+        image: ["ubuntu:24.04", "ubuntu:26.04", "ubuntu:26.10", "debian:trixie"]
     container: ${{ matrix.image }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: debs
@@ -56,44 +57,42 @@ jobs:
           echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80retries
           apt-get update
           apt-get install -y ./dist/librefirma_*_amd64.deb
-          python3 -I - <<'PY'
-          import sys, datetime as dt
-          sys.path[:0] = ["/usr/lib/librefirma", "/usr/lib/librefirma/vendor"]
-          import gi
-          gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1"); gi.require_version("Secret", "1")
-          from gi.repository import Adw, Secret
-          from cryptography import x509
-          from cryptography.hazmat.primitives import hashes, serialization
-          from cryptography.hazmat.primitives.asymmetric import rsa
-          from cryptography.hazmat.primitives.serialization import pkcs12
-          from cryptography.x509.oid import NameOID
-          import pypdfium2 as pdfium
-          from librefirma import certs, document, signing
-          now = dt.datetime.now(dt.timezone.utc)
-          key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-          name = x509.Name([x509.NameAttribute(NameOID.GIVEN_NAME, "ANA"),
-                            x509.NameAttribute(NameOID.SURNAME, "PEÑA"),
-                            x509.NameAttribute(NameOID.COMMON_NAME, "PEÑA ANA - 1Z")])
-          cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
-                  .public_key(key.public_key()).serial_number(1)
-                  .not_valid_before(now).not_valid_after(now + dt.timedelta(days=1))
-                  .sign(key, hashes.SHA256()))
-          open("/tmp/t.p12", "wb").write(pkcs12.serialize_key_and_certificates(
-              b"t", key, cert, None, serialization.BestAvailableEncryption(b"pw")))
-          c = certs.load_pkcs12("/tmp/t.p12", "pw")
-          assert c.holder_name == "Ana Peña", c.holder_name
-          doc = pdfium.PdfDocument.new(); doc.new_page(595, 842); doc.save("/tmp/in.pdf")
-          data = open("/tmp/in.pdf", "rb").read()
-          data = document.apply_edits(data, {}, [document.FreeText(0, (72, 72, 100, 16), "Hola", 11)],
-                                      [((0, 0, 595, 842), 0)])
-          out = signing.sign_bytes(data, c.signer, signing.Placement(0, (300, 700, 200, 54)), "Firmado")
-          sigs = document.analyse(out).signatures
-          assert sigs and sigs[0].intact, sigs
-          print("OK on", open("/etc/os-release").read().split("PRETTY_NAME=")[1].split("\n")[0])
-          PY
+          python3 -I packaging/smoke-test.py
+
+  flatpak:
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Flatpak
+        run: |
+          # Ubuntu 24.04 blocks the unprivileged user namespaces bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
+            --repo=repo build packaging/flatpak/io.github.chernowi.LibreFirma.yml
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo librefirma-${{ matrix.arch }}.flatpak io.github.chernowi.LibreFirma stable
+      - name: Install the bundle and run the signing smoke test
+        run: |
+          flatpak install --user --noninteractive -y librefirma-${{ matrix.arch }}.flatpak
+          cp packaging/smoke-test.py "$HOME/smoke-test.py"
+          flatpak run --command=python3 io.github.chernowi.LibreFirma "$HOME/smoke-test.py"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-${{ matrix.arch }}
+          path: librefirma-${{ matrix.arch }}.flatpak
 
   publish:
-    needs: test
+    needs: [test, flatpak]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     environment:
@@ -105,18 +104,24 @@ jobs:
         with:
           name: debs
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: flatpak-*
+          merge-multiple: true
+          path: flatpak
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.deb --title "LibreFirma ${GITHUB_REF_NAME#v}" \
+          gh release create "$GITHUB_REF_NAME" dist/*.deb flatpak/*.flatpak --title "LibreFirma ${GITHUB_REF_NAME#v}" \
             --notes "Install from the APT repository: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" \
-            || gh release upload "$GITHUB_REF_NAME" dist/*.deb --clobber
-      - name: Build signed APT repository
+            || gh release upload "$GITHUB_REF_NAME" dist/*.deb flatpak/*.flatpak --clobber
+      - name: Build signed APT and Flatpak repositories
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: |
-          sudo apt-get install -y apt-utils
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apt-utils flatpak ostree
           export GNUPGHOME="$(mktemp -d)"
           echo "$APT_SIGNING_KEY" | gpg --batch --import
           KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
@@ -129,6 +134,20 @@ jobs:
           done
           if grep -n '@[A-Z]*@' site/install.sh; then echo 'unfilled placeholder'; exit 1; fi
           cp data/screenshot.png site/
+          # Flatpak: one OSTree repository with both architectures, signed
+          # with the same key, plus the .flatpakref the installer points at.
+          ostree init --mode=archive-z2 --repo=site/flatpak
+          for b in flatpak/*.flatpak; do
+            flatpak build-import-bundle --gpg-sign="$KEY" --gpg-homedir="$GNUPGHOME" site/flatpak "$b"
+          done
+          flatpak build-update-repo --gpg-sign="$KEY" --gpg-homedir="$GNUPGHOME" \
+            --title=LibreFirma --default-branch=stable --generate-static-deltas site/flatpak
+          GPGKEY=$(gpg --export "$KEY" | base64 -w0)
+          printf '%s\n' '[Flatpak Ref]' 'Name=io.github.chernowi.LibreFirma' 'Branch=stable' 'Title=LibreFirma' \
+            "Url=$BASE/flatpak/" 'SuggestRemoteName=librefirma' 'IsRuntime=false' \
+            'RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo' "GPGKey=$GPGKEY" > site/librefirma.flatpakref
+          printf '%s\n' '[Flatpak Repo]' 'Title=LibreFirma' "Url=$BASE/flatpak/" \
+            "Homepage=$BASE/" "GPGKey=$GPGKEY" > site/librefirma.flatpakrepo
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

@@ -28,9 +28,10 @@
   <h2>Install</h2>
 <pre><code>curl -fsSL @BASE@/install.sh | sh</code></pre>
   <p>On Ubuntu 24.04+, Debian 13+ and their derivatives this adds the APT repository below
-  and installs the package, so updates come with your system updates. On other distributions
-  (Fedora, Arch…) it installs for your user only; it needs GTK 4 and libadwaita 1.5+ from
-  your distribution and tells you what to install if they are missing.</p>
+  and installs the package, so updates come with your system updates. Everywhere else
+  (Ubuntu 22.04 and 23.x, Debian 12, Fedora, Arch…) it installs the Flatpak, which brings
+  its own GTK and libadwaita.</p>
+  <p class="small">Already use Flatpak? <code>flatpak install --user @BASE@/librefirma.flatpakref</code></p>
   <p class="small"><a href="install.sh">Read the script</a> before running it if you prefer.
   Add <code>sh -s -- --uninstall</code> instead of <code>sh</code> to remove LibreFirma.</p>
 
