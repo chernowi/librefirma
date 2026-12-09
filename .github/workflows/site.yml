@@ -1,0 +1,56 @@
+name: Site
+
+# Republish the GitHub Pages site with the latest release's packages, so the
+# web page and install.sh can change without a new release. Runs when they
+# change on main, or by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packaging/site/**"
+      - "packaging/build-site.sh"
+      - "data/screenshot.png"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    # One Pages deployment at a time, shared with the Release workflow.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the latest release's packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName)
+          gh release download "$TAG" -p '*.deb' -D dist
+          gh release download "$TAG" -p '*.flatpak' -D flatpak
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+      - name: Build the site
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apt-utils flatpak ostree
+          export GNUPGHOME="$(mktemp -d)"
+          echo "$APT_SIGNING_KEY" | gpg --batch --import
+          KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          BASE="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          packaging/build-site.sh dist flatpak site "$KEY" "$BASE" "${GITHUB_REPOSITORY,,}" "$VERSION"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -95,6 +95,10 @@ jobs:
     needs: [test, flatpak]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
+    # One Pages deployment at a time, shared with the Site workflow.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -125,29 +129,9 @@ jobs:
           export GNUPGHOME="$(mktemp -d)"
           echo "$APT_SIGNING_KEY" | gpg --batch --import
           KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
-          packaging/make-apt-repo.sh dist site "$KEY"
           BASE="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
           VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' librefirma/__init__.py)
-          for f in index.html install.sh; do
-            sed -e "s|@BASE@|$BASE|g" -e "s|@REPO@|${GITHUB_REPOSITORY,,}|g" -e "s|@VERSION@|$VERSION|g" \
-              "packaging/site/$f" > "site/$f"
-          done
-          if grep -n '@[A-Z]*@' site/install.sh; then echo 'unfilled placeholder'; exit 1; fi
-          cp data/screenshot.png site/
-          # Flatpak: one OSTree repository with both architectures, signed
-          # with the same key, plus the .flatpakref the installer points at.
-          ostree init --mode=archive-z2 --repo=site/flatpak
-          for b in flatpak/*.flatpak; do
-            flatpak build-import-bundle --gpg-sign="$KEY" --gpg-homedir="$GNUPGHOME" site/flatpak "$b"
-          done
-          flatpak build-update-repo --gpg-sign="$KEY" --gpg-homedir="$GNUPGHOME" \
-            --title=LibreFirma --default-branch=stable --generate-static-deltas site/flatpak
-          GPGKEY=$(gpg --export "$KEY" | base64 -w0)
-          printf '%s\n' '[Flatpak Ref]' 'Name=io.github.chernowi.LibreFirma' 'Branch=stable' 'Title=LibreFirma' \
-            "Url=$BASE/flatpak/" 'SuggestRemoteName=librefirma' 'IsRuntime=false' \
-            'RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo' "GPGKey=$GPGKEY" > site/librefirma.flatpakref
-          printf '%s\n' '[Flatpak Repo]' 'Title=LibreFirma' "Url=$BASE/flatpak/" \
-            "Homepage=$BASE/" "GPGKey=$GPGKEY" > site/librefirma.flatpakrepo
+          packaging/build-site.sh dist flatpak site "$KEY" "$BASE" "${GITHUB_REPOSITORY,,}" "$VERSION"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

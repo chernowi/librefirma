@@ -151,6 +151,15 @@ then publishes a GitHub release and the signed APT repository on GitHub
 Pages. It needs one secret, `APT_SIGNING_KEY`: an ASCII-armoured GPG private
 key without a passphrase, used only for signing the repository.
 
+The web page and `install.sh` live in `packaging/site/`. Pushing a change
+there to `main` runs the Site workflow, which republishes GitHub Pages with
+the latest release's packages, so the page can change without a new release.
+
+The suggestions form on the page opens a prefilled GitHub issue. To receive
+suggestions by email instead, put a [Web3Forms](https://web3forms.com) access
+key in its `data-access-key` attribute; the GitHub issue stays available as a
+link.
+
 To build a package locally: `packaging/build-deb.sh amd64`.
 
 ## License

@@ -3,57 +3,516 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LibreFirma — fill in and sign PDFs on Linux</title>
+<title>LibreFirma: fill in and sign PDFs on Linux</title>
+<meta name="description" content="A free Linux app for filling in PDF forms and signing them with your digital certificate. Standard PAdES signatures that Adobe Reader, Autofirma and VALIDe accept.">
+<meta property="og:title" content="LibreFirma: fill in and sign PDFs on Linux">
+<meta property="og:description" content="Fill in PDF forms and sign them with your digital certificate. Free and open source.">
+<meta property="og:image" content="@BASE@/screenshot.png">
+<meta property="og:url" content="@BASE@/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #5e5e66; --bg: #fafafa; --code: #f0f0f2; --line: #e2e2e6; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #ececf0; --muted: #a0a0aa; --bg: #19191c; --code: #26262b; --line: #34343a; } }
-  body { margin: 0; font: 16px/1.55 system-ui, "Cantarell", "Noto Sans", sans-serif; color: var(--fg); background: var(--bg); }
-  main { max-width: 760px; margin: 0 auto; padding: 56px 24px 80px; }
-  h1 { font-size: 2rem; margin: 0 0 4px; letter-spacing: -0.01em; }
-  h2 { font-size: 1.15rem; margin: 40px 0 8px; }
-  p { margin: 8px 0; } .lead { color: var(--muted); font-size: 1.1rem; margin-bottom: 28px; }
-  img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
-  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 0.86rem; line-height: 1.5; }
-  code { font-family: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace; }
-  .small { color: var(--muted); font-size: 0.9rem; }
-  a { color: inherit; }
+  :root {
+    color-scheme: light dark;
+    --paper: #f6f5f4;
+    --sheet: #ffffff;
+    --ink: #241f31;
+    --muted: #5e5c64;
+    --rule: #deddda;
+    --seal: #e01b24;
+    --seal-ink: #a51d2d;
+    --field: #fbe6e9;
+    --field-edge: #efc3ca;
+    --code: #ebeae8;
+    --shadow: 0 1px 2px rgba(36, 31, 49, .08), 0 18px 48px -12px rgba(36, 31, 49, .22);
+    --serif: "Source Serif 4", "Source Serif Pro", Charter, "Bitstream Charter", "Iowan Old Style", "Palatino Linotype", Palatino, "Noto Serif", Georgia, serif;
+    --sans: "Adwaita Sans", Cantarell, Inter, system-ui, "Noto Sans", "Segoe UI", sans-serif;
+    --mono: "Adwaita Mono", "JetBrains Mono", "Source Code Pro", "DejaVu Sans Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #242424;
+      --sheet: #2e2e32;
+      --ink: #f6f5f4;
+      --muted: #c0bfbc;
+      --rule: #3d3846;
+      --seal: #e01b24;
+      --seal-ink: #ff7b7b;
+      --field: #45282e;
+      --field-edge: #6b3640;
+      --code: #1c1c1f;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 18px 48px -12px rgba(0, 0, 0, .7);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--seal-ink); text-underline-offset: .18em; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 2px solid var(--seal); outline-offset: 3px; border-radius: 4px; }
+  code, kbd, pre { font-family: var(--mono); font-size: .88em; }
+  kbd { display: inline-block; padding: 0 .4em; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 5px; background: var(--sheet); font-size: .8em; line-height: 1.6; white-space: nowrap; }
+  p { margin: 0 0 .9em; }
+  h1, h2, h3 { font-family: var(--serif); font-weight: 500; letter-spacing: -.01em; margin: 0; }
+  h2 { font-size: clamp(1.7rem, 3.2vw, 2.15rem); line-height: 1.15; margin-bottom: .55em; }
+  .wrap { width: min(1080px, 100% - 48px); margin-inline: auto; }
+  .measure { max-width: 64ch; }
+  .muted { color: var(--muted); }
+  .small { font-size: .9rem; }
+  section { padding: 76px 0; }
+  section + section { border-top: 1px solid var(--rule); }
+
+  /* top bar */
+  .top { display: flex; align-items: center; gap: 28px; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 600 1.1rem var(--sans); margin-right: auto; white-space: nowrap; }
+  .brand img { width: 34px; height: 34px; }
+  .top nav { display: flex; gap: 22px; font-size: .95rem; }
+  .top nav a { color: var(--ink); text-decoration: none; }
+  .top nav a:hover { color: var(--seal-ink); }
+  @media (max-width: 640px) { .top nav a.opt { display: none; } }
+
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; gap: .5em; border: 0; border-radius: 999px; padding: .7em 1.4em; font: 600 1rem var(--sans); text-decoration: none; cursor: pointer; }
+  .btn.primary { background: var(--seal); color: #fff; }
+  .btn.primary:hover { background: #c01c28; }
+  .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--rule); padding: .45em 1em; font-size: .92rem; }
+  .btn.quiet:hover { border-color: var(--muted); }
+  .btn svg { width: 1.2em; height: 1.2em; flex: none; }
+
+  /* hero */
+  .hero { padding: 48px 0 0; border: 0; }
+  .placed { position: relative; display: inline-block; padding: .28em .6em .36em 22px; margin: 0 0 28px -22px; }
+  .placed::before { content: ""; position: absolute; inset: 0; border: 1.5px dashed var(--seal); border-radius: 3px; }
+  .placed h1 { font-size: clamp(2.5rem, 6.4vw, 4.6rem); line-height: 1.04; max-width: 13ch; }
+  .grip { position: absolute; top: 10px; left: 6px; width: 8px; height: 14px;
+    background: radial-gradient(circle, var(--seal) 1.4px, transparent 1.6px) 0 0 / 4px 4.7px; }
+  .handle { position: absolute; right: -7px; bottom: -7px; width: 13px; height: 13px; border-radius: 50%; background: var(--sheet); border: 2px solid var(--seal); }
+  @media (prefers-reduced-motion: no-preference) {
+    .placed::before { animation: place .55s cubic-bezier(.2, .7, .2, 1) .25s both; }
+    .grip, .handle { animation: appear .3s ease-out .75s both; }
+  }
+  @keyframes place { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+  @keyframes appear { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+
+  .lead { font-size: 1.2rem; line-height: 1.55; max-width: 54ch; margin-bottom: 1.4em; }
+  .cmd { display: flex; align-items: stretch; max-width: 720px; background: var(--code); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+  .cmd code { flex: 1; min-width: 0; padding: 14px 16px; overflow-wrap: anywhere; font-size: .92rem; }
+  @media (max-width: 520px) { .cmd code { font-size: .8rem; padding: 12px; } }
+  .cmd button { flex: none; border: 0; border-left: 1px solid var(--rule); background: var(--sheet); color: var(--ink); font: 600 .9rem var(--sans); padding: 0 18px; cursor: pointer; }
+  .cmd button:hover { color: var(--seal-ink); }
+  .under-cmd { margin-top: 12px; font-size: .92rem; color: var(--muted); }
+
+  .shot { margin: 64px 0 0; }
+  .shot img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rule); box-shadow: var(--shadow); background: var(--sheet); }
+  .shot figcaption { margin-top: 14px; font-size: .9rem; color: var(--muted); }
+
+  /* features: laid out like the rows of a form */
+  .fields { margin: 32px 0 0; }
+  .field { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: 8px 40px; padding: 26px 0; border-top: 1px solid var(--rule); }
+  .field:last-child { border-bottom: 1px solid var(--rule); }
+  .field dt { font: 500 1.3rem/1.3 var(--serif); }
+  .field dd { margin: 0; max-width: 60ch; }
+  .field dd p:last-child { margin-bottom: 0; }
+  @media (max-width: 720px) { .field { grid-template-columns: 1fr; } }
+
+  .stamp { display: inline-block; margin: 14px 0 0; padding: 6px; border: 1.5px dashed var(--seal); border-radius: 2px; background: var(--sheet); }
+  .stamp p { margin: 0; padding: 8px 12px; border: 1px solid #77767b; font: .82rem/1.35 var(--sans); color: var(--ink); }
+  .tag { display: inline-block; font-family: var(--mono); font-size: .85em; background: var(--field); border-radius: 4px; padding: 0 .3em; }
+
+  /* steps */
+  .steps { list-style: none; margin: 36px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px; counter-reset: step; }
+  .steps li { counter-increment: step; border-top: 2px solid var(--ink); padding-top: 14px; }
+  .steps li::before { content: counter(step); display: block; font: 500 2.2rem/1 var(--serif); color: var(--seal); margin-bottom: 10px; }
+  .steps h3 { font: 600 1.05rem var(--sans); margin-bottom: 6px; }
+  .steps p { font-size: .95rem; color: var(--muted); margin: 0; }
+  @media (max-width: 900px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .steps { grid-template-columns: 1fr; } }
+
+  /* install */
+  .install-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 48px; align-items: start; margin-top: 36px; }
+  @media (max-width: 860px) { .install-grid { grid-template-columns: 1fr; } }
+  .where { margin: 0; padding: 0; list-style: none; }
+  .where li { padding: 14px 0; border-top: 1px solid var(--rule); }
+  .where li:first-child { border-top: 0; padding-top: 0; }
+  .where b { display: block; font-weight: 600; }
+  pre { margin: 10px 0 14px; padding: 14px 16px; background: var(--code); border: 1px solid var(--rule); border-radius: 10px; overflow-x: auto; scrollbar-width: thin; line-height: 1.55; }
+  details { border-top: 1px solid var(--rule); }
+  details:last-of-type { border-bottom: 1px solid var(--rule); }
+  summary { cursor: pointer; padding: 16px 0; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font: 400 1.4rem/1 var(--sans); color: var(--muted); }
+  details[open] summary::after { content: "−"; }
+  details > div { padding: 0 0 18px; }
+
+  .limits { margin: 18px 0 22px; padding-left: 1.2em; }
+  .limits li { margin: 6px 0; max-width: 64ch; }
+
+  /* feedback and support */
+  .feedback { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 64px; align-items: start; }
+  @media (max-width: 860px) { .feedback { grid-template-columns: 1fr; gap: 56px; } }
+  .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 36px 36px 30px; box-shadow: var(--shadow); }
+  @media (max-width: 520px) { .sheet { padding: 26px 20px 22px; } }
+  form { margin-top: 22px; }
+  fieldset { border: 0; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+  legend { float: left; margin-right: 4px; font-weight: 600; }
+  fieldset label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  input[type=radio] { appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 50%; background: var(--field); border: 1px solid var(--field-edge); display: grid; place-content: center; }
+  input[type=radio]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); transform: scale(0); transition: transform .12s; }
+  input[type=radio]:checked::before { transform: scale(1); }
+  .f { display: block; margin-bottom: 16px; }
+  .f > span { display: block; font-size: .92rem; margin-bottom: 5px; }
+  .f textarea, .f input { width: 100%; display: block; font: 400 1rem/1.5 var(--sans); color: var(--ink); background: var(--field); border: 1px solid transparent; border-bottom-color: var(--field-edge); border-radius: 2px; padding: 9px 11px; }
+  .f textarea { resize: vertical; min-height: 128px; }
+  .f textarea:focus, .f input:focus { outline: none; border-color: var(--seal); }
+  .hp { position: absolute; left: -9999px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 6px; }
+  .actions a { font-size: .95rem; }
+  .status { min-height: 1.6em; margin: 14px 0 0; font-size: .95rem; }
+  .status.ok { color: #26a269; }
+  .status.err { color: var(--seal-ink); }
+  .note { font-size: .88rem; color: var(--muted); margin: 14px 0 0; }
+
+  .support { padding-top: 36px; }
+  .support .btn { margin: 6px 0 14px; }
+
+  footer { border-top: 1px solid var(--rule); padding: 34px 0 48px; font-size: .92rem; color: var(--muted); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+  footer a { color: var(--muted); }
+  footer span { margin-right: auto; }
 </style>
 </head>
 <body>
+
+<header class="wrap top">
+  <a class="brand" href="#"><img src="icon.svg" alt="">LibreFirma</a>
+  <nav aria-label="Page">
+    <a class="opt" href="#features">Features</a>
+    <a class="opt" href="#install">Install</a>
+    <a href="#suggest">Suggest</a>
+    <a href="https://github.com/@REPO@">Source</a>
+  </nav>
+</header>
+
 <main>
-  <h1>LibreFirma</h1>
-  <p class="lead">Fill in and sign PDF documents with your digital certificate.</p>
-  <img src="screenshot.png" alt="LibreFirma signing a form">
+<section class="hero">
+  <div class="wrap">
+    <div class="placed">
+      <h1>Fill in and sign PDFs on Linux</h1>
+      <span class="grip" aria-hidden="true"></span>
+      <span class="handle" aria-hidden="true"></span>
+    </div>
+    <p class="lead">Open a PDF, fill in its fields, click where the signature goes and
+    save a signed copy. The signature uses your digital certificate, and Adobe Reader,
+    Autofirma and VALIDe can verify it.</p>
+    <div class="cmd">
+      <code id="install-cmd">curl -fsSL @BASE@/install.sh | sh</code>
+      <button type="button" data-copy="install-cmd">Copy</button>
+    </div>
+    <p class="under-cmd">Paste it in a terminal. Works on Ubuntu, Debian, Fedora, Arch and others.
+    Version @VERSION@, free and open source.</p>
 
-  <h2>Install</h2>
-<pre><code>curl -fsSL @BASE@/install.sh | sh</code></pre>
-  <p>On Ubuntu 24.04+, Debian 13+ and their derivatives this adds the APT repository below
-  and installs the package, so updates come with your system updates. Everywhere else
-  (Ubuntu 22.04 and 23.x, Debian 12, Fedora, Arch…) it installs the Flatpak, which brings
-  its own GTK and libadwaita.</p>
-  <p class="small">Already use Flatpak? <code>flatpak install --user @BASE@/librefirma.flatpakref</code></p>
-  <p class="small"><a href="install.sh">Read the script</a> before running it if you prefer.
-  Add <code>sh -s -- --uninstall</code> instead of <code>sh</code> to remove LibreFirma.</p>
+    <figure class="shot">
+      <img src="screenshot.png" width="1240" height="860"
+           alt="LibreFirma with a filled-in application form. The side panel shows the chosen certificate, the signature text, and a red Sign Document button.">
+      <figcaption>A form filled in on the page, with the signature box placed in the applicant's field.</figcaption>
+    </figure>
+  </div>
+</section>
 
-  <h2>Install by hand on Ubuntu 24.04+ or Debian 13+</h2>
-  <p>Add the repository once:</p>
+<section id="features">
+  <div class="wrap">
+    <h2>What it does</h2>
+    <p class="measure muted">Everything a government form, contract or apostille usually asks of you,
+    without printing, signing by hand and scanning.</p>
+    <dl class="fields">
+      <div class="field">
+        <dt>Certificates you add once</dt>
+        <dd><p>Add your <code>.p12</code> or <code>.pfx</code> file once. LibreFirma keeps its own copy,
+        and the password goes in your system keyring (GNOME Keyring or KWallet), so you are not asked
+        again. Several certificates are fine: pick one with a click.</p></dd>
+      </div>
+      <div class="field">
+        <dt>Forms filled in on the page</dt>
+        <dd><p>Text fields, check boxes, radio buttons and drop-downs work directly on the page.
+        A document's own signature fields say “Click to sign here”. For documents without fields,
+        <b>Add Text</b> puts a text box anywhere.</p></dd>
+      </div>
+      <div class="field">
+        <dt>Your name, your wording</dt>
+        <dd>
+          <p>The visible mark reads <span class="tag">Digitally signed by {name} on {date}</span> unless you
+          change it. The name comes from your certificate: given name and surnames where the
+          certificate has them (FNMT, DNIe and most national authorities do), without the trailing ID number.</p>
+          <div class="stamp" aria-label="Example of the visible signature mark">
+            <p>Digitally signed by José María Peña García<br>on <span data-today>01/12/2026</span></p>
+          </div>
+        </dd>
+      </div>
+      <div class="field">
+        <dt>Signatures that validate</dt>
+        <dd><p>A standard PAdES signature, made with pyHanko. Adobe Reader, Autofirma, VALIDe,
+        <code>pdfsig</code> and other validators can check it. Each change is saved as a new revision
+        of the file, so signatures already in the document stay valid.</p></dd>
+      </div>
+      <div class="field">
+        <dt>Signed documents and apostilles</dt>
+        <dd><p>The side panel lists the signatures already in a document and whether the signed content
+        is unchanged, the certification level, and any attachments. An e-apostille usually carries the
+        apostilled document as an attachment: open it from the panel to read or sign it.</p></dd>
+      </div>
+      <div class="field">
+        <dt>Protected PDFs</dt>
+        <dd><p>Files with restricted editing can still be signed. Files that need a password to open
+        ask for it, including AES-256 encrypted ones.</p></dd>
+      </div>
+      <div class="field">
+        <dt>The small things</dt>
+        <dd><p>Zoom with <kbd>Ctrl</kbd> + scroll, keyboard shortcuts
+        (<kbd>Ctrl</kbd>+<kbd>?</kbd> lists them), and light and dark themes.</p></dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section id="steps">
+  <div class="wrap">
+    <h2>Signing a document</h2>
+    <ol class="steps">
+      <li><h3>Open</h3><p>Click Open, press <kbd>Ctrl</kbd>+<kbd>O</kbd>, drop the file on the window, or run <code>librefirma file.pdf</code>.</p></li>
+      <li><h3>Fill in</h3><p>Type in the form fields, or press <kbd>Ctrl</kbd>+<kbd>T</kbd> to add text anywhere.</p></li>
+      <li><h3>Add your certificate</h3><p>Only the first time. Tick “Remember password” to keep it in the keyring.</p></li>
+      <li><h3>Place the signature</h3><p>Click on the page or on a signature field. Drag the box to move it, the round handle to resize it.</p></li>
+      <li><h3>Sign</h3><p><b>Sign Document…</b> saves a signed copy, by default as <code>name-signed.pdf</code>.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install</h2>
+    <p>Run this in a terminal:</p>
+    <div class="cmd">
+      <code id="install-cmd-2">curl -fsSL @BASE@/install.sh | sh</code>
+      <button type="button" data-copy="install-cmd-2">Copy</button>
+    </div>
+  </div>
+  <div class="wrap install-grid">
+    <div>
+      <ul class="where">
+        <li><b>Ubuntu 24.04 or newer, Debian 13 or newer, and their derivatives</b>
+          The script adds LibreFirma's signed APT repository and installs the package. Updates arrive
+          with the rest of your system updates.</li>
+        <li><b>Ubuntu 22.04 and 23.x, Debian 12, Fedora, Arch and others</b>
+          The script installs the Flatpak, which brings its own GTK and libadwaita, and installs Flatpak
+          first if needed. Updates come through your software center.</li>
+      </ul>
+      <p class="small muted">Packages for x86-64 and ARM64. <a href="install.sh">Read the script</a> before running it if you prefer.</p>
+    </div>
+    <div>
+      <details>
+        <summary>Install by hand on Ubuntu 24.04+ or Debian 13+</summary>
+        <div>
+          <p>Add the repository once:</p>
 <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL @BASE@/librefirma.gpg | sudo tee /etc/apt/keyrings/librefirma.gpg &gt;/dev/null
 printf 'Types: deb\nURIs: @BASE@\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/librefirma.gpg\n' \
   | sudo tee /etc/apt/sources.list.d/librefirma.sources</code></pre>
-  <p>Then install it, and get updates with the rest of your system:</p>
+          <p>Then install it:</p>
 <pre><code>sudo apt update
 sudo apt install librefirma</code></pre>
-  <p class="small">Packages for amd64 and arm64. The .deb files are also attached to each
-  <a href="https://github.com/Chernowi/librefirma/releases">GitHub release</a>.</p>
-
-  <h2>Remove</h2>
+          <p class="small muted">The .deb files are also attached to each <a href="https://github.com/@REPO@/releases">GitHub release</a>.</p>
+        </div>
+      </details>
+      <details>
+        <summary>Install the Flatpak directly</summary>
+        <div>
+<pre><code>flatpak install --user @BASE@/librefirma.flatpakref</code></pre>
+          <p class="small muted">Or make the installer choose Flatpak even where the .deb would work:</p>
+<pre><code>curl -fsSL @BASE@/install.sh | sh -s -- --flatpak</code></pre>
+        </div>
+      </details>
+      <details>
+        <summary>Remove LibreFirma</summary>
+        <div>
 <pre><code>curl -fsSL @BASE@/install.sh | sh -s -- --uninstall</code></pre>
-  <p>or, for an install made by hand:</p>
+          <p>For an install made by hand:</p>
 <pre><code>sudo apt remove librefirma
 sudo rm /etc/apt/sources.list.d/librefirma.sources /etc/apt/keyrings/librefirma.gpg</code></pre>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
 
-  <p class="small"><a href="https://github.com/Chernowi/librefirma">Source code</a> · MIT license</p>
+<section id="limits">
+  <div class="wrap">
+    <h2>Not supported yet</h2>
+    <ul class="limits">
+      <li>Smart cards and the DNIe card itself (PKCS#11). Use a <code>.p12</code> export of your certificate.</li>
+      <li>Trusted timestamps (PAdES B-T) and long-term validation data.</li>
+      <li>Checking whether another signer's certificate is trusted. The panel checks that the signed content is unchanged.</li>
+      <li>Filling in XFA forms, the ones that only open properly in Adobe Reader. They can still be signed.</li>
+    </ul>
+    <p class="small muted">Got a certificate in Firefox? Settings › Privacy &amp; Security › View Certificates ›
+    Your Certificates › select it › Backup… saves it as a <code>.p12</code> file.</p>
+  </div>
+</section>
+
+<section id="suggest">
+  <div class="wrap feedback">
+    <div class="sheet">
+      <h2>Suggest something</h2>
+      <p class="muted">An idea, a PDF that doesn't open or sign right, a step that confused you.
+      Describe the document if it matters, but don't send personal files.</p>
+      <form id="suggest-form" data-access-key="" data-repo="@REPO@" data-app="LibreFirma" data-version="@VERSION@" novalidate>
+        <fieldset>
+          <legend>This is</legend>
+          <label><input type="radio" name="kind" value="Idea" checked> an idea</label>
+          <label><input type="radio" name="kind" value="Problem"> a problem</label>
+          <label><input type="radio" name="kind" value="Question"> a question</label>
+        </fieldset>
+        <label class="f"><span>Your message</span>
+          <textarea name="message" rows="5" required></textarea></label>
+        <label class="f" data-email-only><span>Your email, if you'd like a reply</span>
+          <input type="email" name="email" autocomplete="email"></label>
+        <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="actions">
+          <button type="submit" class="btn primary">Send suggestion</button>
+          <a href="https://github.com/@REPO@/issues/new" data-issue-link data-email-only>Open a GitHub issue instead</a>
+        </div>
+        <p class="status" role="status" aria-live="polite"></p>
+        <p class="note" data-github-only hidden>This opens a new issue on GitHub with your text filled in.
+        You need a GitHub account, and issues are public.</p>
+      </form>
+    </div>
+
+    <aside class="support" id="support" aria-labelledby="support-title">
+      <h2 id="support-title">Support LibreFirma</h2>
+      <p>LibreFirma is free, with no ads and no tracking. If it saved you printing, signing and
+      scanning a document, you can help keep it going.</p>
+      <a class="btn primary" href="https://ko-fi.com/chernowi" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5c0 1 .8 1.3.8 2.3M11.5 3.5c0 1 .8 1.3.8 2.3"/></svg>
+        Support on Ko-fi</a>
+      <p class="small muted">Opens ko-fi.com/chernowi. Starring the project on
+      <a href="https://github.com/@REPO@">GitHub</a> helps others find it too.</p>
+    </aside>
+  </div>
+</section>
 </main>
+
+<footer>
+  <div class="wrap">
+    <span>LibreFirma @VERSION@, MIT license</span>
+    <a href="https://github.com/@REPO@">Source code</a>
+    <a href="https://github.com/@REPO@/releases">Releases</a>
+    <a href="https://github.com/@REPO@/issues">Issues</a>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // Today's date in the example signature mark, in the app's default format.
+  const d = new Date();
+  const today = [d.getDate(), d.getMonth() + 1].map(n => String(n).padStart(2, "0")).join("/") + "/" + d.getFullYear();
+  document.querySelectorAll("[data-today]").forEach(el => { el.textContent = today; });
+
+  // Copy buttons next to the install commands.
+  document.querySelectorAll("[data-copy]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const text = document.getElementById(btn.dataset.copy).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById(btn.dataset.copy));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        btn.textContent = "Press Ctrl+C";
+      }
+      setTimeout(() => { btn.textContent = "Copy"; }, 1800);
+    });
+  });
+
+  // Suggestions: sent by email through Web3Forms when an access key is set,
+  // otherwise (or on request) opened as a prefilled GitHub issue.
+  const form = document.getElementById("suggest-form");
+  const { accessKey, repo, app, version } = form.dataset;
+  const status = form.querySelector(".status");
+  const button = form.querySelector("button[type=submit]");
+
+  const fields = () => {
+    const kind = form.kind.value;
+    const message = form.message.value.trim();
+    const firstLine = message.split("\n")[0];
+    const summary = firstLine.length > 70 ? firstLine.slice(0, 67) + "…" : firstLine;
+    return { kind, message, summary, email: form.email.value.trim() };
+  };
+  const issueUrl = () => {
+    const { kind, message, summary } = fields();
+    const params = new URLSearchParams({
+      title: message ? `${kind}: ${summary}` : "",
+      body: message ? `${message}\n\n---\nSent from the ${app} website (version ${version}).` : "",
+    });
+    return `https://github.com/${repo}/issues/new?${params}`;
+  };
+  const say = (text, cls) => { status.textContent = text; status.className = "status " + (cls || ""); };
+
+  if (!accessKey) {
+    form.querySelectorAll("[data-email-only]").forEach(el => { el.hidden = true; });
+    form.querySelector("[data-github-only]").hidden = false;
+    button.textContent = "Continue on GitHub";
+  }
+  form.querySelector("[data-issue-link]").addEventListener("click", e => {
+    e.currentTarget.href = issueUrl();
+  });
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const { kind, message, summary, email } = fields();
+    if (!message) {
+      say("Write your message first.", "err");
+      form.message.focus();
+      return;
+    }
+    if (!accessKey) {
+      window.open(issueUrl(), "_blank", "noopener");
+      return;
+    }
+    if (form.botcheck.checked) return;
+    if (email && !form.email.checkValidity()) {
+      say("That email address looks incomplete. Fix it or leave it empty.", "err");
+      form.email.focus();
+      return;
+    }
+    button.disabled = true;
+    say("Sending…");
+    try {
+      const res = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          access_key: accessKey,
+          subject: `${app} ${kind.toLowerCase()}: ${summary}`,
+          from_name: `${app} website`,
+          kind, message, version,
+          ...(email ? { email } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`);
+      form.reset();
+      say(email ? "Sent. Thanks, you'll get a reply by email." : "Sent. Thank you.", "ok");
+    } catch (err) {
+      say(`Not sent (${err.message}). Try again, or open a GitHub issue instead.`, "err");
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
 </body>
 </html>
