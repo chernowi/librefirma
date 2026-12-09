@@ -1,3 +1,12 @@
+librefirma (0.3.0) stable; urgency=medium
+
+  * Windows port: a per-user installer with its own GTK, certificates from
+    the Windows store and smart cards (DNIe) signed through CNG, passwords in
+    Credential Manager.
+  * Documents are read into memory, so the open file is never locked.
+
+ -- LibreFirma <chernowi@users.noreply.github.com>  Wed, 09 Dec 2026 21:00:00 +0100
+
 librefirma (0.2.5) stable; urgency=medium
 
   * Flatpak build, published as a signed Flatpak repository, for systems

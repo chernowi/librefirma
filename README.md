@@ -1,6 +1,7 @@
 # LibreFirma
 
-A small Linux app for filling in and digitally signing PDF documents.
+A small app for Linux and Windows for filling in and digitally signing PDF
+documents.
 
 ![LibreFirma filling in and signing a form](data/screenshot.png)
 
@@ -27,6 +28,11 @@ is saved as a new revision of the file, so earlier signatures stay valid.
   `.p12`/`.pfx` you add, and the password in your system keyring (GNOME
   Keyring or KWallet). You are not asked again. Several certificates can be
   added; pick one with a click.
+- **Windows certificates and the DNIe.** On Windows, certificates installed in
+  the system (FNMT's, for one) and smart cards such as the DNIe are listed on
+  their own. Insert the card and Windows asks for its PIN when you sign; the
+  key never leaves the card. Passwords of `.p12` files go to Credential
+  Manager.
 - **Forms.** Text fields, check boxes, radio buttons and drop-downs are
   editable directly on the page. A document's own signature fields show as
   "Click to sign here".
@@ -40,6 +46,30 @@ is saved as a new revision of the file, so earlier signatures stay valid.
 - Zoom (Ctrl + scroll), keyboard shortcuts (Ctrl+?), light and dark themes.
 
 ## Install
+
+### Windows 10 and 11
+
+Download [LibreFirma-setup.exe](https://github.com/chernowi/librefirma/releases/latest/download/LibreFirma-setup.exe)
+and run it. It installs for your user only, with no administrator rights
+(an administrator can choose to install it for everyone), and adds
+"Open with LibreFirma" for PDFs without changing your default PDF app. Or,
+in PowerShell:
+
+```powershell
+irm https://chernowi.github.io/librefirma/install.ps1 | iex
+```
+
+It brings its own GTK and Python, so nothing else needs to be installed.
+Uninstall it from Settings › Apps. Your settings stay in
+`%APPDATA%\LibreFirma` and `%LOCALAPPDATA%\LibreFirma`.
+
+**DNIe and other smart cards** work with any PC/SC card reader. The first
+time a DNIe is inserted, Windows Update installs its driver by itself (keep
+the card in and stay online for a minute); after that its signing
+certificate ("FIRMA") shows up in LibreFirma. The authentication
+certificate is hidden, since documents are signed with FIRMA.
+
+### Linux
 
 ```bash
 curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh
@@ -111,7 +141,8 @@ View Certificates › Your Certificates › select it › Backup…. This saves 
 
 ## Limitations
 
-- Smart cards and the DNIe (PKCS#11) are not supported yet.
+- On Linux, smart cards and the DNIe (PKCS#11) are not supported yet. On
+  Windows they are.
 - No trusted timestamp (PAdES B-T) or long-term validation data yet.
 - The signature panel checks that signed content is unchanged. It does not
   check whether the signer's certificate is trusted.
@@ -136,8 +167,28 @@ librefirma/document.py   reading signatures/attachments/fields, writing edits
 librefirma/signing.py    pyHanko signing and stamp layout
 librefirma/certs.py      PKCS#12 loading and name extraction
 librefirma/certstore.py  saved certificates, keyring passwords
+librefirma/keyring.py    libsecret (Linux) / Credential Manager (Windows)
+librefirma/wincert.py    Windows certificate store and smart cards (CNG)
 packaging/               .deb build, APT repository, website
+packaging/windows/       Windows bundle, launcher and installer
 ```
+
+### Windows
+
+Install [MSYS2](https://www.msys2.org), and in its **UCRT64** shell:
+
+```bash
+packaging/windows/build.sh
+```
+
+This installs the MSYS2 packages it needs (GTK 4, libadwaita, Python,
+PyGObject, ...), assembles a self-contained app folder in
+`build/windows/LibreFirma` with only the DLLs it uses, runs the signing
+smoke test against it without MSYS2 on `PATH`, and, if
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed, makes
+`dist/LibreFirma-<version>-setup.exe`. Run the app from a checkout with
+`python -m librefirma` in the UCRT64 shell (after the build, its venv is
+`build/windows/venv`).
 
 ### Releasing
 
@@ -147,7 +198,7 @@ packaging/               .deb build, APT repository, website
 
 The Release workflow builds amd64 and arm64 `.deb`s, installs them in clean
 Ubuntu 24.04, Ubuntu 26.04 and Debian 13 containers and signs a test PDF,
-then publishes a GitHub release and the signed APT repository on GitHub
+builds and installs the Windows installer on a Windows runner, then publishes a GitHub release and the signed APT repository on GitHub
 Pages. It needs one secret, `APT_SIGNING_KEY`: an ASCII-armoured GPG private
 key without a passphrase, used only for signing the repository.
 
@@ -165,4 +216,6 @@ To build a package locally: `packaging/build-deb.sh amd64`.
 ## License
 
 MIT. The `.deb` bundles pyHanko (MIT), cryptography (Apache-2.0/BSD),
-pypdfium2 and PDFium (Apache-2.0/BSD) and uharfbuzz (Apache-2.0/MIT).
+pypdfium2 and PDFium (Apache-2.0/BSD) and uharfbuzz (Apache-2.0/MIT). The
+Windows installer also bundles Python (PSF), GTK 4, libadwaita, GLib and
+Pango (LGPL-2.1+, as unmodified DLLs from MSYS2) and their dependencies.

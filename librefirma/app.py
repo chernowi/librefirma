@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import threading
 from datetime import datetime
@@ -17,7 +18,9 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 from . import APP_ID, APP_NAME, VERSION, WEBSITE, certs, document, signing  # noqa: E402
 from .certstore import CertStore  # noqa: E402
 from .pageview import PageView  # noqa: E402
-from .settings import Settings  # noqa: E402
+from .settings import Settings, cache_dir  # noqa: E402
+
+WINDOWS = sys.platform == "win32"
 
 CSS = """
 .page-view { color: @accent_color; }
@@ -125,6 +128,8 @@ class Window(Adw.ApplicationWindow):
         self._refresh_stamp()
         self._refresh_state()
         self.connect("close-request", self._on_close_request)
+        if self.store.system_supported:
+            self.connect("notify::is-active", self._on_active_changed)
 
     # ---- layout ---------------------------------------------------------
 
@@ -417,7 +422,9 @@ class Window(Adw.ApplicationWindow):
 
         name = Path(path).name
         try:
-            doc = pdfium.PdfDocument(path, password=password)
+            # Read into memory: pdfium would keep the file open, and Windows
+            # can't replace a file that is open (saving over the document).
+            doc = pdfium.PdfDocument(Path(path).read_bytes(), password=password)
         except pdfium.PdfiumError as e:
             if "password" in str(e).lower():
                 self._ask_pdf_password(path, retry=password is not None, parents=parents)
@@ -666,8 +673,7 @@ class Window(Adw.ApplicationWindow):
         self.doc_group.set_visible(bool(self._doc_rows))
 
     def _attachment_path(self, att) -> Path:
-        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-        folder = base / "librefirma" / "attachments"
+        folder = cache_dir() / "attachments"
         folder.mkdir(parents=True, exist_ok=True)
         safe = Path(att.name).name or "attachment"
         path = folder / safe
@@ -715,7 +721,9 @@ class Window(Adw.ApplicationWindow):
         for c in items:
             until = c.expiry.astimezone().strftime("%d/%m/%Y")
             state = "Expired" if c.expired else f"valid until {until}"
-            row = Adw.ActionRow(title=_esc(c.holder_name), subtitle=_esc(f"{c.issuer} · {state}"))
+            where = "Smart card · " if c.smartcard else ""
+            row = Adw.ActionRow(title=_esc(c.holder_name),
+                                subtitle=_esc(f"{where}{c.issuer} · {state}"))
             check = Gtk.CheckButton(active=active is not None and c.id == active.id,
                                     valign=Gtk.Align.CENTER)
             if group_btn is None:
@@ -727,13 +735,19 @@ class Window(Adw.ApplicationWindow):
             row.set_activatable_widget(check)
             if len(items) == 1:
                 check.set_visible(False)
-                row.add_prefix(Gtk.Image(icon_name="dialog-password-symbolic"))
+                row.add_prefix(Gtk.Image(
+                    icon_name="auth-smartcard-symbolic" if c.smartcard else "dialog-password-symbolic"))
 
-            remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
-                                tooltip_text="Remove this certificate from LibreFirma")
-            remove.add_css_class("flat")
-            remove.connect("clicked", lambda _b, cc=c: self._confirm_remove_cert(cc))
-            row.add_suffix(remove)
+            if c.from_windows:
+                row.set_tooltip_text(
+                    "On your smart card. Windows asks for its PIN when you sign."
+                    if c.smartcard else "Installed in Windows")
+            else:
+                remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                                    tooltip_text="Remove this certificate from LibreFirma")
+                remove.add_css_class("flat")
+                remove.connect("clicked", lambda _b, cc=c: self._confirm_remove_cert(cc))
+                row.add_suffix(remove)
             add(row)
 
         legacy = self.settings.legacy_certificate
@@ -752,7 +766,29 @@ class Window(Adw.ApplicationWindow):
         row.add_prefix(Gtk.Image(icon_name="list-add-symbolic"))
         row.connect("activated", lambda *_: self._choose_certificate())
         add(row)
+        self.cert_group.set_description(self._system_hint(items))
         self._refresh_stamp()
+
+    def _system_hint(self, items) -> str | None:
+        """On Windows, say where a missing DNIe certificate would come from."""
+        if not self.store.system_supported or any(c.from_windows for c in items):
+            return None
+        from . import wincert
+
+        state = wincert.smartcard_state()
+        if state == "card":
+            return ("A smart card is inserted but Windows shows no signing certificate "
+                    "on it. The first time, Windows Update installs the card's driver: "
+                    "keep the card in and stay online for a minute.")
+        if state == "empty":
+            return "Insert your DNIe or smart card to sign with it."
+        return "Certificates installed in Windows and smart cards such as the DNIe show up here."
+
+    def _on_active_changed(self, *_):
+        # A smart card may have been inserted or removed meanwhile.
+        if self.is_active() and self.store.refresh_system():
+            self._refresh_certificates()
+            self._refresh_state()
 
     def _select_cert(self, cert_id):
         self.store.set_active(cert_id)
@@ -810,7 +846,8 @@ class Window(Adw.ApplicationWindow):
         box.append(entry)
         remember = Gtk.CheckButton(label="Remember password", active=True)
         if self.store.keyring_available:
-            remember.set_tooltip_text("Kept in your system keyring, so you won't be asked again.")
+            where = "Windows Credential Manager" if WINDOWS else "your system keyring"
+            remember.set_tooltip_text(f"Kept in {where}, so you won't be asked again.")
         else:
             remember.set_label("Remember until LibreFirma closes")
         box.append(remember)
@@ -1068,6 +1105,9 @@ class Window(Adw.ApplicationWindow):
             text = signing.resolve_text(self._template(), cert.holder_name, self._date_format())
             options["signer_name"] = cert.holder_name
 
+        if cert is not None and hasattr(cert.signer, "hwnd"):
+            cert.signer.hwnd = _native_handle(self)  # owner of Windows' PIN prompt
+
         self._busy = True
         self.sign_button.set_label("Signing…" if cert else "Saving…")
         self._refresh_state()
@@ -1083,6 +1123,8 @@ class Window(Adw.ApplicationWindow):
                 err = None
             except (signing.SigningError, document.DocumentError) as e:
                 err = str(e)
+            except certs.CertificateError as e:  # Windows key: cancelled PIN, no card...
+                err = str(e)
             except Exception as e:  # keep the UI alive whatever pyHanko throws
                 err = f"{e.__class__.__name__}: {e}"
             GLib.idle_add(finished, err)
@@ -1091,6 +1133,9 @@ class Window(Adw.ApplicationWindow):
             self._busy = False
             self.sign_button.set_label("Sign Document…")
             self._refresh_state()
+            if err == "Signing was cancelled":
+                self._toast(err)
+                return
             if err:
                 self._alert("Couldn't Sign the Document" if cert else "Couldn't Save", err)
                 return
@@ -1104,10 +1149,19 @@ class Window(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _launch(self, path: Path):
+        if WINDOWS:
+            try:
+                os.startfile(str(path))
+            except OSError as e:
+                self._alert("Couldn't Open the File", f"{path.name}: {e.strerror}")
+            return
         launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(str(path)))
         launcher.launch(self, None, lambda l, r: _ignore(l.launch_finish, r))
 
     def _show_in_folder(self, path: Path):
+        if WINDOWS:
+            subprocess.Popen(["explorer", "/select,", str(path)])
+            return
         launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(str(path)))
         launcher.open_containing_folder(self, None, lambda l, r: _ignore(l.open_containing_folder_finish, r))
 
@@ -1138,6 +1192,21 @@ class Window(Adw.ApplicationWindow):
         self.settings["reason"] = self.reason_row.get_text().strip()
         self.settings["location"] = self.location_row.get_text().strip()
         self.settings.save()
+
+
+def _native_handle(window) -> int:
+    """The window's HWND on Windows, 0 elsewhere."""
+    if not WINDOWS:
+        return 0
+    try:
+        gi.require_version("GdkWin32", "4.0")
+        from gi.repository import GdkWin32
+
+        return int(GdkWin32.Win32Surface.get_handle(window.get_surface()) or 0)
+    except Exception:
+        import ctypes
+
+        return int(ctypes.windll.user32.GetActiveWindow() or 0)
 
 
 def _ignore(finish, result):
@@ -1179,12 +1248,18 @@ def _shortcuts_window():
 
 class Application(Adw.Application):
     def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        flags = Gio.ApplicationFlags.HANDLES_OPEN
+        if WINDOWS:
+            # Uniqueness needs a D-Bus session bus, which Windows doesn't have;
+            # GLib would try to start one and delay the launch.
+            flags |= Gio.ApplicationFlags.NON_UNIQUE
+        super().__init__(application_id=APP_ID, flags=flags)
         GLib.set_application_name(APP_NAME)
         self.settings = Settings()
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        Gtk.Window.set_default_icon_name(APP_ID)
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
         Gtk.StyleContext.add_provider_for_display(
@@ -1252,6 +1327,26 @@ def _preload():
         pass
 
 
+def _log_to_file():
+    """A windowed Windows app has no console: keep errors in a log file."""
+    if sys.stderr is not None:
+        return
+    from .settings import data_dir
+
+    try:
+        folder = data_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        log = open(folder / "librefirma.log", "w", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    sys.stderr = sys.stdout = log
+    import faulthandler
+
+    faulthandler.enable(log)
+
+
 def main(argv=None):
+    if WINDOWS:
+        _log_to_file()
     app = Application()
     return app.run(argv if argv is not None else sys.argv)

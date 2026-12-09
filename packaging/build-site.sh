@@ -18,9 +18,10 @@ fill() { # fill TEMPLATE [extra sed args] -> stdout
 }
 # install.sh first: the page shows its checksum.
 fill install.sh > "$SITE/install.sh"
+fill install.ps1 > "$SITE/install.ps1"
 INSTALL_SHA256=$(sha256sum "$SITE/install.sh" | cut -d' ' -f1)
 fill index.html -e "s|@INSTALL_SHA256@|$INSTALL_SHA256|g" > "$SITE/index.html"
-if grep -n '@[A-Z0-9_]*@' "$SITE/install.sh" "$SITE/index.html"; then echo 'unfilled placeholder' >&2; exit 1; fi
+if grep -n '@[A-Z0-9_]*@' "$SITE/install.sh" "$SITE/install.ps1" "$SITE/index.html"; then echo 'unfilled placeholder' >&2; exit 1; fi
 (cd "$SITE" && sha256sum install.sh > SHA256SUMS)
 cp data/screenshot.png "$SITE/"
 cp data/io.github.chernowi.LibreFirma.svg "$SITE/icon.svg"

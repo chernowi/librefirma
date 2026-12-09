@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import io
+import logging
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+
+# Font subsetting reports every table it drops ("MERG NOT subset").
+logging.getLogger("fontTools").setLevel(logging.ERROR)
 
 DEFAULT_TEMPLATE = "Digitally signed by {name}\non {date}"
 
@@ -52,9 +57,25 @@ def resolve_text(template: str, name: str, date_format: str, when: datetime | No
     return template.replace("{name}", name).replace("{date}", when.strftime(date_format))
 
 
+# Windows: fonts every version since Vista has, best first.
+_WINDOWS_FONTS = (("segoeui.ttf", "Segoe UI"), ("arial.ttf", "Arial"), ("tahoma.ttf", "Tahoma"))
+
+
+def _windows_font() -> tuple[str, str] | None:
+    folder = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    for file, family in _WINDOWS_FONTS:
+        path = os.path.join(folder, file)
+        if os.path.exists(path):
+            return path, family
+    return None
+
+
 @lru_cache(maxsize=1)
 def find_font() -> str | None:
     """Locate a TrueType sans font with good Latin coverage, via fontconfig."""
+    if sys.platform == "win32":
+        found = _windows_font()
+        return found[0] if found else None
     for family in ("Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell", "sans-serif"):
         try:
             out = subprocess.run(
@@ -70,6 +91,9 @@ def find_font() -> str | None:
 
 def font_family() -> str:
     """Family name matching find_font(), for the preview renderer."""
+    if sys.platform == "win32":
+        found = _windows_font()
+        return found[1] if found else "Sans"
     path = find_font() or ""
     for fam in ("Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell"):
         if fam.replace(" ", "") in path.replace(" ", ""):

@@ -92,8 +92,43 @@ jobs:
           name: flatpak-${{ matrix.arch }}
           path: librefirma-${{ matrix.arch }}.flatpak
 
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Build the installer (runs the signing smoke test on the bundle)
+        run: |
+          export PATH="$PATH:/c/Program Files (x86)/Inno Setup 6"
+          packaging/windows/build.sh
+          cp dist/LibreFirma-*-setup.exe dist/LibreFirma-setup.exe
+      - name: Install it silently and check it starts
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\LibreFirma-*-setup.exe | Where-Object Name -ne LibreFirma-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/NORESTART' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\LibreFirma\bin\LibreFirma.exe"
+          if (-not (Test-Path $exe)) { throw "not installed" }
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 10
+          if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\LibreFirma\librefirma.log"; throw "LibreFirma exited" }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+
   publish:
-    needs: [test, flatpak]
+    needs: [test, flatpak, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     # One Pages deployment at a time, shared with the Site workflow.
@@ -114,13 +149,20 @@ jobs:
           pattern: flatpak-*
           merge-multiple: true
           path: flatpak
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: windows
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.deb flatpak/*.flatpak --title "LibreFirma ${GITHUB_REF_NAME#v}" \
-            --notes "Install from the APT repository: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/" \
-            || gh release upload "$GITHUB_REF_NAME" dist/*.deb flatpak/*.flatpak --clobber
+          # LibreFirma-setup.exe (no version) is what install.ps1 and the web
+          # page download, through releases/latest/download/.
+          gh release create "$GITHUB_REF_NAME" dist/*.deb flatpak/*.flatpak windows/*.exe \
+            --title "LibreFirma ${GITHUB_REF_NAME#v}" \
+            --notes "Linux: install from the APT repository or Flatpak, https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/. Windows 10/11: run LibreFirma-setup.exe." \
+            || gh release upload "$GITHUB_REF_NAME" dist/*.deb flatpak/*.flatpak windows/*.exe --clobber
       - name: Build signed APT and Flatpak repositories
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}

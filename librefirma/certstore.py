@@ -1,14 +1,20 @@
 """The user's certificates: copied into the app's data folder, with their
-passwords kept in the desktop keyring (GNOME Keyring / KWallet via libsecret).
+passwords kept in the desktop keyring (GNOME Keyring / KWallet via libsecret,
+or Windows Credential Manager).
 
 Only metadata (name, issuer, expiry) lives in settings.json, so the list can be
 shown without unlocking anything. The private key is loaded on demand.
+
+On Windows the list also includes the certificates installed in Windows, smart
+cards such as the DNIe among them. Those are read live from the system store
+and never copied: Windows keeps their keys and asks for the PIN itself.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
+import sys
 import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -16,23 +22,13 @@ from pathlib import Path
 
 from gi.repository import GLib
 
-from . import certs
+from . import certs, keyring
 from .settings import Settings, data_dir
 
-try:
-    import gi
-
-    gi.require_version("Secret", "1")
-    from gi.repository import Secret
-
-    _SCHEMA = Secret.Schema.new(
-        "io.github.chernowi.LibreFirma.Certificate",
-        Secret.SchemaFlags.NONE,
-        {"certificate": Secret.SchemaAttributeType.STRING},
-    )
-except (ImportError, ValueError):  # libsecret not installed
-    Secret = None
-    _SCHEMA = None
+if sys.platform == "win32":
+    from . import wincert
+else:
+    wincert = None
 
 
 @dataclass
@@ -42,6 +38,12 @@ class StoredCertificate:
     issuer: str
     not_after: str  # ISO 8601
     file: str
+    source: str = "file"  # "file" (a .p12 copy) or "windows" (system store)
+    smartcard: bool = False
+
+    @property
+    def from_windows(self) -> bool:
+        return self.source == "windows"
 
     @property
     def expiry(self) -> datetime:
@@ -57,20 +59,59 @@ class CertStore:
         self.settings = settings
         self._loaded: dict[str, certs.Certificate] = {}
         self._session_passwords: dict[str, str] = {}
+        self._windows: dict[str, object] = {}  # id -> wincert.WindowsCertificate
+        self.refresh_system()
 
     @property
     def keyring_available(self) -> bool:
-        return Secret is not None
+        return keyring.available
+
+    @property
+    def system_supported(self) -> bool:
+        """Whether certificates installed in the system are listed too."""
+        return wincert is not None
 
     # ---- listing --------------------------------------------------------
 
-    def all(self) -> list[StoredCertificate]:
+    def refresh_system(self) -> bool:
+        """Re-read the system certificates. Returns whether the list changed."""
+        if wincert is None:
+            return False
+        try:
+            found = {c.id: c for c in wincert.personal_certificates()}
+        except Exception:
+            found = {}
+        changed = found.keys() != self._windows.keys()
+        self._windows = found
+        return changed
+
+    def _system_entries(self) -> list[StoredCertificate]:
         out = []
+        for wc in self._windows.values():
+            cert = wc.cert
+            try:
+                not_after = cert.not_valid_after_utc
+            except AttributeError:
+                from datetime import timezone
+
+                not_after = cert.not_valid_after.replace(tzinfo=timezone.utc)
+            out.append(StoredCertificate(
+                id=wc.id, holder_name=certs.holder_name(cert), issuer=certs.issuer_name(cert),
+                not_after=not_after.isoformat(), file="", source="windows",
+                smartcard=wc.smartcard,
+            ))
+        return out
+
+    def all(self) -> list[StoredCertificate]:
+        out = self._system_entries()
+        known = {c.id for c in out}
         for entry in self.settings.get("certificates", []):
             try:
-                out.append(StoredCertificate(**entry))
+                c = StoredCertificate(**entry)
             except TypeError:
                 continue
+            if c.id not in known:
+                out.append(c)
         return out
 
     def get(self, cert_id: str) -> StoredCertificate | None:
@@ -135,16 +176,12 @@ class CertStore:
         if self.settings.get("active_certificate") == cert_id:
             self.settings["active_certificate"] = ""
         self.settings.save()
-        if stored:
+        if stored and stored.file:
             try:
                 Path(stored.file).unlink()
             except OSError:
                 pass
-        if Secret is not None:
-            try:
-                Secret.password_clear_sync(_SCHEMA, {"certificate": cert_id}, None)
-            except GLib.Error:
-                pass
+        keyring.clear(cert_id)
 
     # ---- unlocking ------------------------------------------------------
 
@@ -170,17 +207,24 @@ class CertStore:
         if stored is None:
             callback(None, "This certificate was removed")
             return
+        if stored.from_windows:
+            # No password: Windows asks for the PIN, if any, when signing.
+            try:
+                cert = wincert.load(self._windows[cert_id])
+            except Exception as e:
+                callback(None, str(e))
+                return
+            self._loaded[cert_id] = cert
+            callback(cert, None)
+            return
         if not Path(stored.file).is_file():
             callback(None, "The certificate file is missing. Remove it and add it again.")
             return
 
         def work():
             password = self._session_passwords.get(cert_id)
-            if password is None and Secret is not None:
-                try:
-                    password = Secret.password_lookup_sync(_SCHEMA, {"certificate": cert_id}, None)
-                except GLib.Error:
-                    password = None
+            if password is None:
+                password = keyring.lookup(cert_id)
             if password is None:
                 GLib.idle_add(callback, None, "no-password")
                 return
@@ -199,16 +243,10 @@ class CertStore:
 
     def _remember(self, stored: StoredCertificate, password: str, remember: bool):
         self._session_passwords[stored.id] = password
-        if Secret is None:
-            return
-        attrs = {"certificate": stored.id}
         try:
             if remember:
-                Secret.password_store_sync(
-                    _SCHEMA, attrs, Secret.COLLECTION_DEFAULT,
-                    f"LibreFirma certificate: {stored.holder_name}", password, None,
-                )
+                keyring.store(stored.id, f"LibreFirma certificate: {stored.holder_name}", password)
             else:
-                Secret.password_clear_sync(_SCHEMA, attrs, None)
-        except GLib.Error:
+                keyring.clear(stored.id)
+        except Exception:
             pass  # keyring unavailable or locked: the session copy still works

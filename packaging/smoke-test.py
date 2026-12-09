@@ -1,7 +1,8 @@
 """Smoke test for an installed LibreFirma: load a PKCS#12, add text to a
 PDF, sign it and check the signature. Run by the release workflow against
-the .deb (python3 -I packaging/smoke-test.py) and the Flatpak
-(flatpak run --command=python3 io.github.chernowi.LibreFirma smoke-test.py).
+the .deb (python3 -I packaging/smoke-test.py), the Flatpak
+(flatpak run --command=python3 io.github.chernowi.LibreFirma smoke-test.py)
+and the Windows build (see packaging/windows/build.sh).
 """
 import datetime as dt
 import os
@@ -14,8 +15,18 @@ for lib in ("/usr/lib/librefirma", "/app/lib/librefirma"):
         sys.path[:0] = [lib, os.path.join(lib, "vendor")]
 tmp = tempfile.mkdtemp()
 import gi
-gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1"); gi.require_version("Secret", "1")
-from gi.repository import Adw, Secret
+gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1")
+from gi.repository import Adw
+if sys.platform == "win32":
+    from librefirma import keyring, wincert
+    wincert.personal_certificates(); wincert.smartcard_state()
+    keyring.store("smoke-test", "LibreFirma smoke test", "pw")
+    assert keyring.lookup("smoke-test") == "pw"
+    keyring.clear("smoke-test")
+    assert keyring.lookup("smoke-test") is None
+else:
+    gi.require_version("Secret", "1")
+    from gi.repository import Secret
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -43,6 +54,10 @@ data = document.apply_edits(data, {}, [document.FreeText(0, (72, 72, 100, 16), "
 out = signing.sign_bytes(data, c.signer, signing.Placement(0, (300, 700, 200, 54)), "Firmado")
 sigs = document.analyse(out).signatures
 assert sigs and sigs[0].intact, sigs
-with open("/etc/os-release") as f:
-    pretty = f.read().split("PRETTY_NAME=")[1].split("\n")[0]
+if sys.platform == "win32":
+    import platform
+    pretty = f"Windows {platform.version()}"
+else:
+    with open("/etc/os-release") as f:
+        pretty = f.read().split("PRETTY_NAME=")[1].split("\n")[0]
 print("OK on", pretty, "Python", sys.version.split()[0])

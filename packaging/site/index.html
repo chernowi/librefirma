@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LibreFirma: fill in and sign PDFs on Linux</title>
-<meta name="description" content="A free Linux app for filling in PDF forms and signing them with your digital certificate. Standard PAdES signatures that Adobe Reader, Autofirma and VALIDe accept.">
-<meta property="og:title" content="LibreFirma: fill in and sign PDFs on Linux">
+<title>LibreFirma: fill in and sign PDFs on Linux and Windows</title>
+<meta name="description" content="A free app for Linux and Windows for filling in PDF forms and signing them with your digital certificate. Standard PAdES signatures that Adobe Reader, Autofirma and VALIDe accept.">
+<meta property="og:title" content="LibreFirma: fill in and sign PDFs on Linux and Windows">
 <meta property="og:description" content="Fill in PDF forms and sign them with your digital certificate. Free and open source.">
 <meta property="og:image" content="@BASE@/screenshot.png">
 <meta property="og:url" content="@BASE@/">
@@ -214,7 +214,7 @@
 <section class="hero">
   <div class="wrap">
     <div class="placed">
-      <h1>Fill in and sign PDFs on Linux</h1>
+      <h1>Fill in and sign PDFs on Linux and Windows</h1>
       <span class="grip" aria-hidden="true"></span>
       <span class="handle" aria-hidden="true"></span>
     </div>
@@ -226,6 +226,7 @@
       <button type="button" data-copy="install-cmd">Copy</button>
     </div>
     <p class="under-cmd">Paste it in a terminal. Works on Ubuntu, Debian, Fedora, Arch and others.
+    On Windows 10 or 11, <a href="https://github.com/@REPO@/releases/latest/download/LibreFirma-setup.exe">download the installer</a>.
     Version @VERSION@, free and open source.</p>
 
     <figure class="shot">
@@ -324,6 +325,17 @@
           first if needed. Updates come through your software center.</li>
       </ul>
       <p class="small muted">Packages for x86-64 and ARM64. <a href="#check">See what the script does and check it</a> before running it.</p>
+      <h3 id="windows">Windows 10 and 11</h3>
+      <p><a href="https://github.com/@REPO@/releases/latest/download/LibreFirma-setup.exe"><b>Download LibreFirma-setup.exe</b></a>
+        and run it. It installs for your user only, without administrator rights, and adds
+        “Open with LibreFirma” for PDFs. Or, in PowerShell:</p>
+      <div class="cmd">
+        <code id="install-cmd-win">irm @BASE@/install.ps1 | iex</code>
+        <button type="button" data-copy="install-cmd-win">Copy</button>
+      </div>
+      <p class="small muted">Certificates installed in Windows and smart cards such as the DNIe appear
+        on their own: insert the card and Windows asks for its PIN when you sign. Passwords of
+        <code>.p12</code> files are kept in Windows Credential Manager.</p>
     </div>
     <div>
       <details>

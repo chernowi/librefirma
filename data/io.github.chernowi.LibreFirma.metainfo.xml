@@ -36,6 +36,13 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.0" date="2026-12-09">
+      <description>
+        <p>Now also for Windows 10 and 11, with an installer that needs no administrator
+        rights. On Windows, certificates installed in the system and smart cards such as the
+        DNIe are listed on their own, and passwords are kept in Credential Manager.</p>
+      </description>
+    </release>
     <release version="0.2.5" date="2026-12-02">
       <description>
         <p>Available as a Flatpak for systems with an older libadwaita, such as Ubuntu 22.04
