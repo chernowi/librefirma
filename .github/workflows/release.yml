@@ -11,6 +11,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -132,6 +133,14 @@ jobs:
           BASE="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
           VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' librefirma/__init__.py)
           packaging/build-site.sh dist flatpak site "$KEY" "$BASE" "${GITHUB_REPOSITORY,,}" "$VERSION"
+      # Signed provenance (Sigstore): anyone can check these files were built
+      # by this workflow from this repository, with `gh attestation verify`.
+      - name: Attest the installer
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            site/install.sh
+            site/librefirma.gpg
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

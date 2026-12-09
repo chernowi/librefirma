@@ -12,11 +12,16 @@ BASE="${5:?base url}"; REPO="${6:?owner/repo}"; VERSION="${7:?version}"
 
 packaging/make-apt-repo.sh "$DEBS" "$SITE" "$KEY"
 
-for f in index.html install.sh; do
-    sed -e "s|@BASE@|$BASE|g" -e "s|@REPO@|$REPO|g" -e "s|@VERSION@|$VERSION|g" \
-        "packaging/site/$f" > "$SITE/$f"
-done
-if grep -n '@[A-Z]*@' "$SITE/install.sh" "$SITE/index.html"; then echo 'unfilled placeholder' >&2; exit 1; fi
+fill() { # fill TEMPLATE [extra sed args] -> stdout
+    local template=$1; shift
+    sed -e "s|@BASE@|$BASE|g" -e "s|@REPO@|$REPO|g" -e "s|@VERSION@|$VERSION|g" "$@" "packaging/site/$template"
+}
+# install.sh first: the page shows its checksum.
+fill install.sh > "$SITE/install.sh"
+INSTALL_SHA256=$(sha256sum "$SITE/install.sh" | cut -d' ' -f1)
+fill index.html -e "s|@INSTALL_SHA256@|$INSTALL_SHA256|g" > "$SITE/index.html"
+if grep -n '@[A-Z0-9_]*@' "$SITE/install.sh" "$SITE/index.html"; then echo 'unfilled placeholder' >&2; exit 1; fi
+(cd "$SITE" && sha256sum install.sh > SHA256SUMS)
 cp data/screenshot.png "$SITE/"
 cp data/io.github.chernowi.LibreFirma.svg "$SITE/icon.svg"
 
