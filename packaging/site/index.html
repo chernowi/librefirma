@@ -103,7 +103,16 @@
   @media (max-width: 520px) { .cmd code { font-size: .8rem; padding: 12px; } }
   .cmd button { flex: none; border: 0; border-left: 1px solid var(--rule); background: var(--sheet); color: var(--ink); font: 600 .9rem var(--sans); padding: 0 18px; cursor: pointer; }
   .cmd button:hover { color: var(--seal-ink); }
-  .under-cmd { margin-top: 12px; font-size: .92rem; color: var(--muted); }
+  .under-cmd { margin-top: 12px; font-size: .92rem; color: var(--muted); max-width: 720px; }
+  .btn.big { font-size: 1.15rem; padding: .85em 1.7em; box-shadow: 0 6px 18px -8px rgba(224, 27, 36, .7); }
+  .get + .get { margin-top: 28px; }
+  .os-switch { display: inline-flex; gap: 2px; padding: 3px; margin: 0 0 16px; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); }
+  .os-switch button { border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: 600 .88rem var(--sans); padding: .35em 1em; cursor: pointer; }
+  .os-switch button:hover { color: var(--ink); }
+  .os-switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  [data-install-col] { display: flex; flex-direction: column; gap: 40px; }
+  [data-install-col] h3 { font-size: 1.35rem; margin-bottom: 10px; }
+  .os-first > [data-win-block] { order: -1; }
 
   .shot { margin: 64px 0 0; }
   .shot img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rule); box-shadow: var(--shadow); background: var(--sheet); }
@@ -221,13 +230,30 @@
     <p class="lead">Open a PDF, fill in its fields, click where the signature goes and
     save a signed copy. The signature uses your digital certificate, and Adobe Reader,
     Autofirma and VALIDe can verify it.</p>
-    <div class="cmd">
-      <code id="install-cmd">curl -fsSL @BASE@/install.sh | sh</code>
-      <button type="button" data-copy="install-cmd">Copy</button>
+    <div class="os-switch" role="group" aria-label="Install for" hidden>
+      <button type="button" data-os="windows" aria-pressed="false">Windows</button>
+      <button type="button" data-os="linux" aria-pressed="false">Linux</button>
     </div>
-    <p class="under-cmd">Paste it in a terminal. Works on Ubuntu, Debian, Fedora, Arch and others.
-    On Windows 10 or 11, <a href="https://github.com/@REPO@/releases/latest/download/LibreFirma-setup.exe">download the installer</a>.
-    Version @VERSION@, free and open source.</p>
+    <div class="get" data-for="windows">
+      <a class="btn primary big" href="https://github.com/@REPO@/releases/latest/download/LibreFirma-setup.exe">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+        Download for Windows</a>
+      <p class="under-cmd">LibreFirma-setup.exe for Windows 10 and 11. Run it: it installs for your
+      user only, without administrator rights. Version @VERSION@, free and open source.
+      <a href="#windows">Other ways to install</a></p>
+    </div>
+    <div class="get" data-for="linux">
+      <div class="cmd">
+        <code id="install-cmd">curl -fsSL @BASE@/install.sh | sh</code>
+        <button type="button" data-copy="install-cmd">Copy</button>
+      </div>
+      <p class="under-cmd">Paste it in a terminal. Works on Ubuntu, Debian, Fedora, Arch and others.
+      Version @VERSION@, free and open source. <a href="#install">Other ways to install</a></p>
+    </div>
+    <div class="get" data-for="other" hidden>
+      <p class="under-cmd" data-other-text>LibreFirma is for Linux and Windows computers. Choose yours above,
+      or open this page on the computer where you'll sign.</p>
+    </div>
 
     <figure class="shot">
       <img src="screenshot.png" width="1240" height="860"
@@ -308,15 +334,17 @@
 <section id="install">
   <div class="wrap">
     <h2>Install</h2>
-    <p>Run this in a terminal:</p>
-    <div class="cmd">
-      <code id="install-cmd-2">curl -fsSL @BASE@/install.sh | sh</code>
-      <button type="button" data-copy="install-cmd-2">Copy</button>
-    </div>
   </div>
   <div class="wrap install-grid">
-    <div>
-      <ul class="where">
+    <div data-install-col>
+     <div data-linux-block>
+      <h3 id="linux">Linux</h3>
+      <p>Run this in a terminal:</p>
+      <div class="cmd">
+        <code id="install-cmd-2">curl -fsSL @BASE@/install.sh | sh</code>
+        <button type="button" data-copy="install-cmd-2">Copy</button>
+      </div>
+      <ul class="where" style="margin-top: 18px">
         <li><b>Ubuntu 24.04 or newer, Debian 13 or newer, and their derivatives</b>
           The script adds LibreFirma's signed APT repository and installs the package. Updates arrive
           with the rest of your system updates.</li>
@@ -325,9 +353,13 @@
           first if needed. Updates come through your software center.</li>
       </ul>
       <p class="small muted">Packages for x86-64 and ARM64. <a href="#check">See what the script does and check it</a> before running it.</p>
+     </div>
+     <div data-win-block>
       <h3 id="windows">Windows 10 and 11</h3>
-      <p><a href="https://github.com/@REPO@/releases/latest/download/LibreFirma-setup.exe"><b>Download LibreFirma-setup.exe</b></a>
-        and run it. It installs for your user only, without administrator rights, and adds
+      <p><a class="btn primary" href="https://github.com/@REPO@/releases/latest/download/LibreFirma-setup.exe">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+        Download LibreFirma-setup.exe</a></p>
+      <p>Run it. It installs for your user only, without administrator rights, and adds
         “Open with LibreFirma” for PDFs. Or, in PowerShell:</p>
       <div class="cmd">
         <code id="install-cmd-win">irm @BASE@/install.ps1 | iex</code>
@@ -336,6 +368,7 @@
       <p class="small muted">Certificates installed in Windows and smart cards such as the DNIe appear
         on their own: insert the card and Windows asks for its PIN when you sign. Passwords of
         <code>.p12</code> files are kept in Windows Credential Manager.</p>
+     </div>
     </div>
     <div>
       <details>
@@ -485,6 +518,38 @@ sh install.sh</code></pre>
   const d = new Date();
   const today = [d.getDate(), d.getMonth() + 1].map(n => String(n).padStart(2, "0")).join("/") + "/" + d.getFullYear();
   document.querySelectorAll("[data-today]").forEach(el => { el.textContent = today; });
+
+  // Install for the visitor's system: a download button on Windows, the
+  // terminal command on Linux, a choice for everything else (macOS, phones).
+  const detectOS = () => {
+    const p = ((navigator.userAgentData && navigator.userAgentData.platform) || "").toLowerCase();
+    const ua = navigator.userAgent.toLowerCase();
+    if (p === "android" || /android/.test(ua)) return "mobile";
+    if (/iphone|ipad|ipod/.test(ua) || (/macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "mobile";
+    if (p === "windows" || /windows nt/.test(ua)) return "windows";
+    if (p === "macos" || /mac os x|macintosh/.test(ua)) return "mac";
+    if (p === "linux" || p === "chrome os" || /linux|x11|cros/.test(ua)) return "linux";
+    return "other";
+  };
+  const detected = detectOS();
+  const switcher = document.querySelector(".os-switch");
+  const showOS = os => {
+    document.querySelectorAll(".get").forEach(el => { el.hidden = el.dataset.for !== os; });
+    switcher.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.os === os)));
+  };
+  const otherText = {
+    mac: "LibreFirma runs on Linux and Windows. There is no macOS version yet.",
+    mobile: "LibreFirma is a desktop app for Linux and Windows. Open this page on the computer where you'll sign.",
+  };
+  if (otherText[detected]) document.querySelector("[data-other-text]").textContent = otherText[detected];
+  showOS(detected === "windows" || detected === "linux" ? detected : "other");
+  switcher.hidden = false;
+  switcher.addEventListener("click", e => {
+    const b = e.target.closest("button[data-os]");
+    if (b) showOS(b.dataset.os);
+  });
+  // In the Install section, put Windows first for Windows visitors.
+  if (detected === "windows") document.querySelector("[data-install-col]").classList.add("os-first");
 
   // Copy buttons next to the install commands.
   document.querySelectorAll("[data-copy]").forEach(btn => {
