@@ -13,8 +13,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
 from . import APP_ID, APP_NAME, VERSION, WEBSITE, certs, document, picture, signing  # noqa: E402
 from .certstore import CertStore  # noqa: E402
@@ -22,6 +21,8 @@ from .pageview import PageView  # noqa: E402
 from .settings import Settings, cache_dir  # noqa: E402
 
 WINDOWS = sys.platform == "win32"
+MACOS = sys.platform == "darwin"
+MOD = "⌘" if MACOS else "Ctrl+"  # how shortcuts are written in tooltips
 
 CSS = """
 .page-view { color: @accent_color; }
@@ -90,14 +91,10 @@ def _picture_filters():
     return _filters("Pictures", picture.MIME_TYPES, picture.SUFFIXES)
 
 
-def _thumbnail(path: Path, width: int, height: int) -> Gdk.Texture | None:
-    try:
-        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), width, height, True)
-    except GLib.Error:
-        return None
-    fmt = Gdk.MemoryFormat.R8G8B8A8 if pb.get_has_alpha() else Gdk.MemoryFormat.R8G8B8
-    return Gdk.MemoryTexture.new(pb.get_width(), pb.get_height(), fmt,
-                                 pb.read_pixel_bytes(), pb.get_rowstride())
+def _texture(pic: signing.Picture) -> Gdk.Texture:
+    fmt = Gdk.MemoryFormat.R8G8B8A8 if pic.channels == 4 else Gdk.MemoryFormat.R8G8B8
+    return Gdk.MemoryTexture.new(pic.width, pic.height, fmt, GLib.Bytes.new(pic.data),
+                                 pic.width * pic.channels)
 
 
 def _date(dt: datetime | None) -> str:
@@ -180,14 +177,14 @@ class Window(Adw.ApplicationWindow):
         self.title = Adw.WindowTitle(title=APP_NAME)
         header.set_title_widget(self.title)
 
-        open_btn = Gtk.Button(action_name="win.open", tooltip_text="Open a PDF (Ctrl+O)")
+        open_btn = Gtk.Button(action_name="win.open", tooltip_text=f"Open a PDF ({MOD}O)")
         open_btn.set_child(Adw.ButtonContent(icon_name="document-open-symbolic", label="Open"))
         self.back_btn = Gtk.Button(icon_name="go-previous-symbolic", action_name="win.back",
                                    visible=False)
         header.pack_start(self.back_btn)
         header.pack_start(open_btn)
 
-        self.text_toggle = Gtk.ToggleButton(tooltip_text="Add text anywhere on the page (Ctrl+T)")
+        self.text_toggle = Gtk.ToggleButton(tooltip_text=f"Add text anywhere on the page ({MOD}T)")
         self.text_toggle.set_child(Adw.ButtonContent(icon_name="insert-text-symbolic", label="Add Text"))
         self.text_toggle.connect("toggled", self._on_text_tool)
         header.pack_start(self.text_toggle)
@@ -210,7 +207,7 @@ class Window(Adw.ApplicationWindow):
                                  | GObject.BindingFlags.SYNC_CREATE)
         header.pack_end(toggle)
         save = Gtk.Button(icon_name="document-save-symbolic", action_name="win.save",
-                          tooltip_text="Save a copy with your changes (Ctrl+S)")
+                          tooltip_text=f"Save a copy with your changes ({MOD}S)")
         header.pack_end(save)
         view.add_top_bar(header)
 
@@ -271,11 +268,11 @@ class Window(Adw.ApplicationWindow):
             b.add_css_class("circular")
         self.page_label = Gtk.Label()
         zoom_out = Gtk.Button(icon_name="zoom-out-symbolic", action_name="win.zoom-out",
-                              tooltip_text="Zoom out (Ctrl+−)")
+                              tooltip_text=f"Zoom out ({MOD}−)")
         self.zoom_fit = Gtk.Button(icon_name="zoom-fit-best-symbolic", action_name="win.zoom-fit",
-                                   tooltip_text="Fit page (Ctrl+0)")
+                                   tooltip_text=f"Fit page ({MOD}0)")
         zoom_in = Gtk.Button(icon_name="zoom-in-symbolic", action_name="win.zoom-in",
-                             tooltip_text="Zoom in (Ctrl++)")
+                             tooltip_text=f"Zoom in ({MOD}+)")
         for b in (zoom_out, self.zoom_fit, zoom_in):
             b.add_css_class("flat")
             b.add_css_class("circular")
@@ -343,11 +340,15 @@ class Window(Adw.ApplicationWindow):
             description="Optional. A scanned signature, a logo or a seal, shown left of the text.",
         )
         self.picture_row = Adw.ActionRow()
-        self.picture_thumb = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=False,
-                                         height_request=40, hexpand=True,
-                                         halign=Gtk.Align.START, valign=Gtk.Align.CENTER,
-                                         margin_top=6, margin_bottom=6)
-        self.picture_row.add_prefix(self.picture_thumb)
+        # At most 140 x 40 px however big the picture is: Gtk.Picture asks for
+        # its full size, so clamp it both ways.
+        self.picture_thumb = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=True)
+        self.picture_thumb_box = Adw.Clamp(
+            orientation=Gtk.Orientation.VERTICAL, maximum_size=40, tightening_threshold=40,
+            child=Adw.Clamp(maximum_size=140, tightening_threshold=140, child=self.picture_thumb),
+            hexpand=True, halign=Gtk.Align.START, valign=Gtk.Align.CENTER,
+            margin_top=6, margin_bottom=6)
+        self.picture_row.add_prefix(self.picture_thumb_box)
         self.picture_remove = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Remove picture",
                                          valign=Gtk.Align.CENTER)
         self.picture_remove.add_css_class("flat")
@@ -415,21 +416,21 @@ class Window(Adw.ApplicationWindow):
                 app.set_accels_for_action(f"win.{name}", list(accels))
             return action
 
-        add("open", self._choose_pdf, ["<Control>o"])
-        self.a_save = add("save", self._save_copy, ["<Control>s"])
+        add("open", self._choose_pdf, ["<Primary>o"])
+        self.a_save = add("save", self._save_copy, ["<Primary>s"])
         self.a_back = add("back", self._go_back, ["<Alt>Up", "<Alt>BackSpace"])
-        self.a_close = add("close-doc", lambda: self._confirm_discard(self.close_document), ["<Control>w"])
-        self.a_sign = add("sign", self._sign, ["<Control>Return"])
+        self.a_close = add("close-doc", lambda: self._confirm_discard(self.close_document), ["<Primary>w"])
+        self.a_sign = add("sign", self._sign, ["<Primary>Return"])
         self.a_prev = add("prev-page", lambda: self._go_page(-1), ["Page_Up", "<Alt>Left"])
         self.a_next = add("next-page", lambda: self._go_page(1), ["Page_Down", "<Alt>Right"])
-        add("zoom-in", lambda: self._zoom(1.25), ["<Control>plus", "<Control>equal", "<Control>KP_Add"])
-        add("zoom-out", lambda: self._zoom(1 / 1.25), ["<Control>minus", "<Control>KP_Subtract"])
-        add("zoom-fit", lambda: self.page_view.set_zoom(None), ["<Control>0"])
+        add("zoom-in", lambda: self._zoom(1.25), ["<Primary>plus", "<Primary>equal", "<Primary>KP_Add"])
+        add("zoom-out", lambda: self._zoom(1 / 1.25), ["<Primary>minus", "<Primary>KP_Subtract"])
+        add("zoom-fit", lambda: self.page_view.set_zoom(None), ["<Primary>0"])
         add("text-tool", lambda: self.text_toggle.set_active(not self.text_toggle.get_active()),
-            ["<Control>t"])
+            ["<Primary>t"])
         add("toggle-sidebar", lambda: self.split.set_show_sidebar(not self.split.get_show_sidebar()), ["F9"])
         self.set_help_overlay(_shortcuts_window())
-        app.set_accels_for_action("win.show-help-overlay", ["<Control>question"])
+        app.set_accels_for_action("win.show-help-overlay", ["<Primary>question"])
 
     # ---- documents ------------------------------------------------------
 
@@ -890,7 +891,8 @@ class Window(Adw.ApplicationWindow):
         box.append(entry)
         remember = Gtk.CheckButton(label="Remember password", active=True)
         if self.store.keyring_available:
-            where = "Windows Credential Manager" if WINDOWS else "your system keyring"
+            where = ("Windows Credential Manager" if WINDOWS else
+                     "your macOS keychain" if MACOS else "your system keyring")
             remember.set_tooltip_text(f"Kept in {where}, so you won't be asked again.")
         else:
             remember.set_label("Remember until LibreFirma closes")
@@ -985,9 +987,11 @@ class Window(Adw.ApplicationWindow):
 
     def _refresh_picture_row(self):
         has = self.picture is not None
-        thumb = _thumbnail(picture.stored_path(), 140, 40) if has else None
-        self.picture_thumb.set_paintable(thumb)
-        self.picture_thumb.set_visible(thumb is not None)
+        self.picture_thumb.set_paintable(_texture(self.picture) if has else None)
+        if has:  # keep the thumbnail's shape at 40 px high
+            w = min(140, max(16, round(40 * self.picture.width / self.picture.height)))
+            self.picture_thumb.set_size_request(w, round(w * self.picture.height / self.picture.width))
+        self.picture_thumb_box.set_visible(has)
         self.picture_row.set_title("" if has else "No picture")
         self.picture_row.set_subtitle("" if has else "A PNG with a transparent background looks best")
         self.picture_row.set_tooltip_text(
@@ -1007,7 +1011,7 @@ class Window(Adw.ApplicationWindow):
             except GLib.Error:
                 return
             try:
-                self.picture = picture.load(picture.import_file(f.get_path()))
+                self.picture = picture.import_file(f.get_path())
             except picture.PictureError as e:
                 self._alert("Couldn't Use the Picture", str(e))
                 return
@@ -1044,7 +1048,7 @@ class Window(Adw.ApplicationWindow):
             if self._parents:
                 parent = self._parents[-1][0].name
                 self.title.set_subtitle(f"Attached to {parent} · {pages}")
-                self.back_btn.set_tooltip_text(f"Back to {parent} (Alt+↑)")
+                self.back_btn.set_tooltip_text(f"Back to {parent} ({'⌥' if MACOS else 'Alt+'}↑)")
             else:
                 self.title.set_subtitle(pages)
             idx = pv.page_index
@@ -1069,7 +1073,7 @@ class Window(Adw.ApplicationWindow):
             self.text_toggle.set_tooltip_text(
                 "This document is certified: adding text would invalidate the certification")
         else:
-            self.text_toggle.set_tooltip_text("Add text anywhere on the page (Ctrl+T)")
+            self.text_toggle.set_tooltip_text(f"Add text anywhere on the page ({MOD}T)")
 
         # Floating hint over the page.
         self.size_spin.set_visible(text_mode)
@@ -1245,12 +1249,18 @@ class Window(Adw.ApplicationWindow):
             except OSError as e:
                 self._alert("Couldn't Open the File", f"{path.name}: {e.strerror}")
             return
+        if MACOS:
+            subprocess.Popen(["open", str(path)])
+            return
         launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(str(path)))
         launcher.launch(self, None, lambda l, r: _ignore(l.launch_finish, r))
 
     def _show_in_folder(self, path: Path):
         if WINDOWS:
             subprocess.Popen(["explorer", "/select,", str(path)])
+            return
+        if MACOS:
+            subprocess.Popen(["open", "-R", str(path)])  # reveal in Finder
             return
         launcher = Gtk.FileLauncher.new(Gio.File.new_for_path(str(path)))
         launcher.open_containing_folder(self, None, lambda l, r: _ignore(l.open_containing_folder_finish, r))
@@ -1308,19 +1318,19 @@ def _ignore(finish, result):
 
 def _shortcuts_window():
     rows = [
-        ("Document", [("Open", "&lt;Control&gt;o"), ("Save a copy", "&lt;Control&gt;s"),
-                      ("Sign", "&lt;Control&gt;Return"), ("Close", "&lt;Control&gt;w"),
+        ("Document", [("Open", "&lt;Primary&gt;o"), ("Save a copy", "&lt;Primary&gt;s"),
+                      ("Sign", "&lt;Primary&gt;Return"), ("Close", "&lt;Primary&gt;w"),
                       ("Back to the document an attachment came from", "&lt;Alt&gt;Up"),
                       ("Previous / next page", "Page_Up Page_Down"),
-                      ("Zoom in / out", "&lt;Control&gt;plus &lt;Control&gt;minus"),
-                      ("Fit page", "&lt;Control&gt;0")]),
-        ("Editing", [("Add text", "&lt;Control&gt;t"), ("Stop adding text", "Escape"),
+                      ("Zoom in / out", "&lt;Primary&gt;plus &lt;Primary&gt;minus"),
+                      ("Fit page", "&lt;Primary&gt;0")]),
+        ("Editing", [("Add text", "&lt;Primary&gt;t"), ("Stop adding text", "Escape"),
                      ("Nudge signature", "Left Right Up Down"),
                      ("Nudge further", "&lt;Shift&gt;Left &lt;Shift&gt;Right"),
                      ("Remove signature box", "Delete")]),
         ("General", [("Show signature panel", "F9"),
-                     ("Keyboard shortcuts", "&lt;Control&gt;question"),
-                     ("Quit", "&lt;Control&gt;q")]),
+                     ("Keyboard shortcuts", "&lt;Primary&gt;question"),
+                     ("Quit", "&lt;Primary&gt;q")]),
     ]
     groups = ""
     for title, items in rows:
@@ -1339,8 +1349,8 @@ def _shortcuts_window():
 class Application(Adw.Application):
     def __init__(self):
         flags = Gio.ApplicationFlags.HANDLES_OPEN
-        if WINDOWS:
-            # Uniqueness needs a D-Bus session bus, which Windows doesn't have;
+        if WINDOWS or MACOS:
+            # Uniqueness needs a D-Bus session bus, which Windows and macOS don't have;
             # GLib would try to start one and delay the launch.
             flags |= Gio.ApplicationFlags.NON_UNIQUE
         super().__init__(application_id=APP_ID, flags=flags)
@@ -1357,7 +1367,7 @@ class Application(Adw.Application):
         )
         for name, cb, accels in (
             ("about", self._about, []),
-            ("quit", self._quit, ["<Control>q"]),
+            ("quit", self._quit, ["<Primary>q"]),
         ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda *_a, cb=cb: cb())

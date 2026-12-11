@@ -134,6 +134,15 @@ def resolve_text(template: str, name: str, date_format: str, when: datetime | No
 _WINDOWS_FONTS = (("segoeui.ttf", "Segoe UI"), ("arial.ttf", "Arial"), ("tahoma.ttf", "Tahoma"))
 
 
+# macOS: single-face TrueType files (pyHanko can't embed from .ttc collections).
+_MAC_FONTS = (
+    ("/System/Library/Fonts/Supplemental/Arial.ttf", "Arial"),
+    ("/Library/Fonts/Arial.ttf", "Arial"),
+    ("/System/Library/Fonts/Supplemental/Verdana.ttf", "Verdana"),
+    ("/System/Library/Fonts/Supplemental/Tahoma.ttf", "Tahoma"),
+)
+
+
 def _windows_font() -> tuple[str, str] | None:
     folder = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
     for file, family in _WINDOWS_FONTS:
@@ -143,11 +152,21 @@ def _windows_font() -> tuple[str, str] | None:
     return None
 
 
+def _system_font() -> tuple[str, str] | None:
+    """Windows and macOS: a known font file and its family name."""
+    if sys.platform == "win32":
+        return _windows_font()
+    for path, family in _MAC_FONTS:
+        if os.path.exists(path):
+            return path, family
+    return None
+
+
 @lru_cache(maxsize=1)
 def find_font() -> str | None:
     """Locate a TrueType sans font with good Latin coverage, via fontconfig."""
-    if sys.platform == "win32":
-        found = _windows_font()
+    if sys.platform in ("win32", "darwin"):
+        found = _system_font()
         return found[0] if found else None
     for family in ("Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell", "sans-serif"):
         try:
@@ -164,8 +183,8 @@ def find_font() -> str | None:
 
 def font_family() -> str:
     """Family name matching find_font(), for the preview renderer."""
-    if sys.platform == "win32":
-        found = _windows_font()
+    if sys.platform in ("win32", "darwin"):
+        found = _system_font()
         return found[1] if found else "Sans"
     path = find_font() or ""
     for fam in ("Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell"):

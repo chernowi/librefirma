@@ -1,5 +1,6 @@
 """Remembered certificate passwords: the desktop keyring on Linux (GNOME
-Keyring / KWallet through libsecret), Credential Manager on Windows.
+Keyring / KWallet through libsecret), Credential Manager on Windows, the
+login keychain on macOS.
 
 Every function is safe to call from a worker thread and never raises: when
 the keyring is unavailable or locked, lookups return None and stores do
@@ -72,6 +73,82 @@ if sys.platform == "win32":
 
     def clear(cert_id: str) -> None:
         _adv.CredDeleteW(_TARGET + cert_id, _CRED_TYPE_GENERIC, 0)
+
+elif sys.platform == "darwin":
+    # The classic SecKeychain calls: deprecated in favour of SecItem*, which
+    # need CoreFoundation dictionaries, but still supported and far simpler
+    # to reach with ctypes. Items are generic passwords, service "LibreFirma",
+    # account = the certificate id.
+    import ctypes
+    from ctypes import POINTER, byref, c_char_p, c_int32, c_uint32, c_void_p
+
+    _SERVICE = b"LibreFirma"
+    _ERR_DUPLICATE = -25299
+    try:
+        _sec = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+        _cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        _sec.SecKeychainAddGenericPassword.argtypes = [
+            c_void_p, c_uint32, c_char_p, c_uint32, c_char_p, c_uint32, c_char_p, POINTER(c_void_p)]
+        _sec.SecKeychainFindGenericPassword.argtypes = [
+            c_void_p, c_uint32, c_char_p, c_uint32, c_char_p,
+            POINTER(c_uint32), POINTER(c_void_p), POINTER(c_void_p)]
+        _sec.SecKeychainItemModifyAttributesAndData.argtypes = [c_void_p, c_void_p, c_uint32, c_char_p]
+        _sec.SecKeychainItemDelete.argtypes = [c_void_p]
+        _sec.SecKeychainItemFreeContent.argtypes = [c_void_p, c_void_p]
+        for name in ("SecKeychainAddGenericPassword", "SecKeychainFindGenericPassword",
+                     "SecKeychainItemModifyAttributesAndData", "SecKeychainItemDelete",
+                     "SecKeychainItemFreeContent"):
+            getattr(_sec, name).restype = c_int32
+        _cf.CFRelease.argtypes = [c_void_p]
+        available = True
+    except (OSError, AttributeError):
+        available = False
+
+    def _find(cert_id: str, want_password: bool):
+        """(status, password or None, item ref or None); the caller releases the item."""
+        account = cert_id.encode()
+        length, data, item = c_uint32(), c_void_p(), c_void_p()
+        status = _sec.SecKeychainFindGenericPassword(
+            None, len(_SERVICE), _SERVICE, len(account), account,
+            byref(length) if want_password else None, byref(data) if want_password else None,
+            byref(item))
+        if status != 0:
+            return status, None, None
+        password = None
+        if want_password and data.value:
+            password = ctypes.string_at(data, length.value).decode("utf-8", "replace")
+            _sec.SecKeychainItemFreeContent(None, data)
+        return status, password, item
+
+    def store(cert_id: str, label: str, password: str) -> None:
+        if not available:
+            return
+        account, secret = cert_id.encode(), password.encode()
+        item = c_void_p()
+        status = _sec.SecKeychainAddGenericPassword(
+            None, len(_SERVICE), _SERVICE, len(account), account, len(secret), secret, byref(item))
+        if status == _ERR_DUPLICATE:
+            status, _, item = _find(cert_id, False)
+            if status == 0:
+                _sec.SecKeychainItemModifyAttributesAndData(item, None, len(secret), secret)
+        if item and item.value:
+            _cf.CFRelease(item)
+
+    def lookup(cert_id: str) -> str | None:
+        if not available:
+            return None
+        status, password, item = _find(cert_id, True)
+        if item and item.value:
+            _cf.CFRelease(item)
+        return password if status == 0 else None
+
+    def clear(cert_id: str) -> None:
+        if not available:
+            return
+        status, _, item = _find(cert_id, False)
+        if status == 0 and item.value:
+            _sec.SecKeychainItemDelete(item)
+            _cf.CFRelease(item)
 
 else:
     try:

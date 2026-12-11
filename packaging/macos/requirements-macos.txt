@@ -1,0 +1,8 @@
+# Installed with pip into a venv over Homebrew's Python (which provides
+# PyGObject and pycairo) by packaging/macos/build.sh.
+pyHanko[opentype]==0.38.2
+pyhanko-certvalidator==0.33.0
+cryptography==50.0.2
+pypdfium2==5.15.2
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
