@@ -3,6 +3,11 @@ name: Site
 # Republish the GitHub Pages site with the latest release's packages, so the
 # web page and install.sh can change without a new release. Runs when they
 # change on main, or by hand from the Actions tab.
+#
+# Pages keys each deployment by commit: if this runs for the same commit a
+# release tag points at, the release's later deployment of that commit does
+# not replace these files. Let this run finish before tagging that commit, or
+# push the tag together with main and re-run this afterwards if needed.
 on:
   push:
     branches: [main]
