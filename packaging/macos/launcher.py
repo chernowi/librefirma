@@ -7,6 +7,12 @@ workflow checks the bundle; it never runs any other file.
 import os
 import sys
 
+# GTK's OpenGL renderer on macOS draws an empty black window where OpenGL is
+# unavailable or broken (virtual machines, for one). Cairo draws everything
+# on the CPU, which is plenty for a page and a side panel. GSK_RENDERER set
+# by the user still wins.
+os.environ.setdefault("GSK_RENDERER", "cairo")
+
 if getattr(sys, "frozen", False) and sys.argv[1:] == ["--smoke-test"]:
     import runpy
 
