@@ -15,6 +15,9 @@
 # Ubuntu releases past their end of life have their packages moved to
 # old-releases.ubuntu.com; the installer offers to point APT there first.
 #
+# On macOS it puts LibreFirma.app (Apple Silicon or Intel) in /Applications,
+# or ~/Applications if that isn't writable. Run it again to update.
+#
 # Options: --flatpak (skip APT), --user (per-user install from source with
 # the system's own GTK, no root), --uninstall, --yes (don't ask).
 #
@@ -196,6 +199,58 @@ run_source_installer() {
     bash "$TMP/librefirma-$VERSION/install.sh" "$@" </dev/null
 }
 
+# ---- macOS -------------------------------------------------------------
+
+# The oldest macOS each build runs on (that of the Homebrew GTK it bundles).
+MAC_MIN_ARM64=15
+MAC_MIN_X86_64=15
+
+mac_apps_dir() {
+    if [ -w /Applications ]; then echo /Applications; else echo "$HOME/Applications"; fi
+}
+
+install_macos() {
+    arch=$(uname -m)
+    case "$arch" in
+        arm64) min=$MAC_MIN_ARM64 ;;
+        x86_64) min=$MAC_MIN_X86_64 ;;
+        *) die "unsupported Mac: $arch" ;;
+    esac
+    os=$(sw_vers -productVersion)
+    [ "${os%%.*}" -ge "$min" ] || die "LibreFirma needs macOS $min or later on this Mac (this one has $os)"
+    say "Downloading LibreFirma for macOS ($arch)…"
+    fetch "https://github.com/$REPO/releases/latest/download/LibreFirma-macos-$arch.dmg" "$TMP/LibreFirma.dmg"
+    mkdir "$TMP/mnt"
+    hdiutil attach -quiet -nobrowse -readonly -mountpoint "$TMP/mnt" "$TMP/LibreFirma.dmg"
+    dest=$(mac_apps_dir)
+    mkdir -p "$dest"
+    if pgrep -xq LibreFirma; then
+        say "Closing the running LibreFirma…"
+        osascript -e 'quit app "LibreFirma"' >/dev/null 2>&1 || pkill -x LibreFirma || true
+        sleep 2
+    fi
+    rm -rf "$dest/LibreFirma.app"
+    ditto "$TMP/mnt/LibreFirma.app" "$dest/LibreFirma.app"
+    hdiutil detach -quiet "$TMP/mnt"
+    # Downloaded with curl, so not quarantined; clear it anyway in case.
+    xattr -dr com.apple.quarantine "$dest/LibreFirma.app" 2>/dev/null || true
+    say "LibreFirma $(defaults read "$dest/LibreFirma.app/Contents/Info" CFBundleShortVersionString 2>/dev/null) is in $dest."
+    say "Open it from Launchpad or Spotlight. Run this command again to update it."
+}
+
+uninstall_macos() {
+    found=""
+    for d in /Applications "$HOME/Applications"; do
+        if [ -d "$d/LibreFirma.app" ]; then
+            found=1
+            rm -rf "$d/LibreFirma.app"
+            say "Removed $d/LibreFirma.app."
+        fi
+    done
+    [ -n "$found" ] || say "LibreFirma is not installed."
+    say "Your settings and certificates stay in ~/Library/Application Support/LibreFirma."
+}
+
 # ---- uninstall ---------------------------------------------------------
 
 uninstall() {
@@ -236,9 +291,19 @@ main() {
             *) die "unknown option: $arg" ;;
         esac
     done
-    [ "$(uname -s)" = Linux ] || die "LibreFirma runs on Linux only"
-
     TMP=$(mktemp -d)
+
+    if [ "$(uname -s)" = Darwin ]; then
+        trap 'hdiutil detach -quiet "$TMP/mnt" 2>/dev/null; rm -rf "$TMP"' EXIT INT TERM
+        case "$mode" in
+            uninstall) uninstall_macos ;;
+            auto) install_macos ;;
+            *) die "--user and --flatpak are for Linux" ;;
+        esac
+        return
+    fi
+    [ "$(uname -s)" = Linux ] || die "LibreFirma runs on Linux, macOS and Windows (see $BASE)"
+
     trap 'rm -rf "$TMP"' EXIT INT TERM
 
     case "$mode" in

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LibreFirma: fill in and sign PDFs on Linux and Windows</title>
-<meta name="description" content="A free app for Linux and Windows for filling in PDF forms and signing them with your digital certificate. Standard PAdES signatures that Adobe Reader, Autofirma and VALIDe accept.">
-<meta property="og:title" content="LibreFirma: fill in and sign PDFs on Linux and Windows">
+<title>LibreFirma: fill in and sign PDFs on Linux, macOS and Windows</title>
+<meta name="description" content="A free app for Linux, macOS and Windows for filling in PDF forms and signing them with your digital certificate. Standard PAdES signatures that Adobe Reader, Autofirma and VALIDe accept.">
+<meta property="og:title" content="LibreFirma: fill in and sign PDFs on Linux, macOS and Windows">
 <meta property="og:description" content="Fill in PDF forms and sign them with your digital certificate. Free and open source.">
 <meta property="og:image" content="@BASE@/screenshot.png">
 <meta property="og:url" content="@BASE@/">
@@ -112,7 +112,7 @@
   .os-switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
   [data-install-col] { display: flex; flex-direction: column; gap: 40px; }
   [data-install-col] h3 { font-size: 1.35rem; margin-bottom: 10px; }
-  .os-first > [data-win-block] { order: -1; }
+  .os-first > [data-win-block], .mac-first > [data-mac-block] { order: -1; }
 
   .shot { margin: 64px 0 0; }
   .shot img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rule); box-shadow: var(--shadow); background: var(--sheet); }
@@ -223,7 +223,7 @@
 <section class="hero">
   <div class="wrap">
     <div class="placed">
-      <h1>Fill in and sign PDFs on Linux and Windows</h1>
+      <h1>Fill in and sign PDFs on Linux, macOS and Windows</h1>
       <span class="grip" aria-hidden="true"></span>
       <span class="handle" aria-hidden="true"></span>
     </div>
@@ -232,6 +232,7 @@
     Autofirma and VALIDe can verify it.</p>
     <div class="os-switch" role="group" aria-label="Install for" hidden>
       <button type="button" data-os="windows" aria-pressed="false">Windows</button>
+      <button type="button" data-os="mac" aria-pressed="false">macOS</button>
       <button type="button" data-os="linux" aria-pressed="false">Linux</button>
     </div>
     <div class="get" data-for="windows">
@@ -250,8 +251,17 @@
       <p class="under-cmd">Paste it in a terminal. Works on Ubuntu, Debian, Fedora, Arch and others.
       Version @VERSION@, free and open source. <a href="#install">Other ways to install</a></p>
     </div>
+    <div class="get" data-for="mac" hidden>
+      <div class="cmd">
+        <code id="install-cmd-mac">curl -fsSL @BASE@/install.sh | sh</code>
+        <button type="button" data-copy="install-cmd-mac">Copy</button>
+      </div>
+      <p class="under-cmd">Paste it in Terminal: it puts LibreFirma in Applications. For Apple Silicon
+      and Intel Macs with macOS 15 Sequoia or later. Version @VERSION@, free and open source.
+      <a href="#mac">Other ways to install</a></p>
+    </div>
     <div class="get" data-for="other" hidden>
-      <p class="under-cmd" data-other-text>LibreFirma is for Linux and Windows computers. Choose yours above,
+      <p class="under-cmd" data-other-text>LibreFirma is for Linux, macOS and Windows computers. Choose yours above,
       or open this page on the computer where you'll sign.</p>
     </div>
 
@@ -272,8 +282,8 @@
       <div class="field">
         <dt>Certificates you add once</dt>
         <dd><p>Add your <code>.p12</code> or <code>.pfx</code> file once. LibreFirma keeps its own copy,
-        and the password goes in your system keyring (GNOME Keyring or KWallet), so you are not asked
-        again. Several certificates are fine: pick one with a click.</p></dd>
+        and the password goes in your system keyring (GNOME Keyring or KWallet, the macOS keychain or
+        Windows Credential Manager), so you are not asked again. Several certificates are fine: pick one with a click.</p></dd>
       </div>
       <div class="field">
         <dt>Forms filled in on the page</dt>
@@ -291,6 +301,12 @@
             <p>Digitally signed by José María Peña García<br>on <span data-today>01/12/2026</span></p>
           </div>
         </dd>
+      </div>
+      <div class="field">
+        <dt>A picture in the mark</dt>
+        <dd><p>Add a scan of your handwritten signature, a logo or a seal, and it appears to the left of
+        the text, or on its own if you clear the text. A PNG with a transparent background looks best;
+        photos from a phone are turned the right way up.</p></dd>
       </div>
       <div class="field">
         <dt>Signatures that validate</dt>
@@ -312,7 +328,8 @@
       <div class="field">
         <dt>The small things</dt>
         <dd><p>Zoom with <kbd>Ctrl</kbd> + scroll, keyboard shortcuts
-        (<kbd>Ctrl</kbd>+<kbd>?</kbd> lists them), and light and dark themes.</p></dd>
+        (<kbd>Ctrl</kbd>+<kbd>?</kbd> lists them; <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> on a Mac),
+        and light and dark themes.</p></dd>
       </div>
     </dl>
   </div>
@@ -353,6 +370,22 @@
           first if needed. Updates come through your software center.</li>
       </ul>
       <p class="small muted">Packages for x86-64 and ARM64. <a href="#check">See what the script does and check it</a> before running it.</p>
+     </div>
+     <div data-mac-block>
+      <h3 id="mac">macOS</h3>
+      <p>Run this in Terminal:</p>
+      <div class="cmd">
+        <code id="install-cmd-mac-2">curl -fsSL @BASE@/install.sh | sh</code>
+        <button type="button" data-copy="install-cmd-mac-2">Copy</button>
+      </div>
+      <p>It downloads the app for your Mac (Apple Silicon or Intel, macOS 15 Sequoia or later)
+        and puts it in Applications. Run it again to update.</p>
+      <p class="small muted">Or download the disk image for
+        <a href="https://github.com/@REPO@/releases/latest/download/LibreFirma-macos-arm64.dmg">Apple Silicon</a> or
+        <a href="https://github.com/@REPO@/releases/latest/download/LibreFirma-macos-x86_64.dmg">Intel</a> and drag
+        LibreFirma to Applications. The app isn't notarized by Apple, so the first time, open it with
+        right-click › Open, or allow it in System Settings › Privacy &amp; Security. Passwords of
+        <code>.p12</code> files are kept in your keychain.</p>
      </div>
      <div data-win-block>
       <h3 id="windows">Windows 10 and 11</h3>
@@ -397,7 +430,8 @@ sudo apt install librefirma</code></pre>
         <summary>Remove LibreFirma</summary>
         <div>
 <pre><code>curl -fsSL @BASE@/install.sh | sh -s -- --uninstall</code></pre>
-          <p>For an install made by hand:</p>
+          <p>On a Mac, that removes LibreFirma.app; drag it to the Bin if you installed it from the disk image.
+          For an install made by hand on Linux:</p>
 <pre><code>sudo apt remove librefirma
 sudo rm /etc/apt/sources.list.d/librefirma.sources /etc/apt/keyrings/librefirma.gpg</code></pre>
         </div>
@@ -414,7 +448,9 @@ sudo rm /etc/apt/sources.list.d/librefirma.sources /etc/apt/keyrings/librefirma.
           adds <code>/etc/apt/sources.list.d/librefirma.sources</code>, and installs the <code>librefirma</code> package with APT.</li>
           <li>Everywhere else: installs Flatpak with your package manager if it's missing, adds Flathub for your
           user, and installs the LibreFirma Flatpak for your user only.</li>
-          <li>Uses <code>sudo</code> only for those system changes, so it may ask for your password.</li>
+          <li>On a Mac: downloads the disk image for your processor from GitHub and copies
+          LibreFirma.app into <code>/Applications</code> (or <code>~/Applications</code>). No <code>sudo</code>.</li>
+          <li>Uses <code>sudo</code> only for the Linux system changes, so it may ask for your password.</li>
           <li>On an Ubuntu release past its end of life, asks before pointing APT at old-releases.ubuntu.com,
           and keeps a backup of each file it changes in <code>/var/backups/librefirma</code>.</li>
           <li>Downloads only from this site, Flathub, GitHub and your distribution's own servers.
@@ -451,7 +487,8 @@ sh install.sh</code></pre>
   <div class="wrap">
     <h2>Not supported yet</h2>
     <ul class="limits">
-      <li>Smart cards and the DNIe card itself (PKCS#11). Use a <code>.p12</code> export of your certificate.</li>
+      <li>Smart cards and the DNIe card itself on Linux and macOS (PKCS#11). Use a <code>.p12</code> export of your
+      certificate. On Windows they work through the Windows certificate store.</li>
       <li>Trusted timestamps (PAdES B-T) and long-term validation data.</li>
       <li>Checking whether another signer's certificate is trusted. The panel checks that the signed content is unchanged.</li>
       <li>Filling in XFA forms, the ones that only open properly in Adobe Reader. They can still be signed.</li>
@@ -538,11 +575,10 @@ sh install.sh</code></pre>
     switcher.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.os === os)));
   };
   const otherText = {
-    mac: "LibreFirma runs on Linux and Windows. There is no macOS version yet.",
-    mobile: "LibreFirma is a desktop app for Linux and Windows. Open this page on the computer where you'll sign.",
+    mobile: "LibreFirma is a desktop app for Linux, macOS and Windows. Open this page on the computer where you'll sign.",
   };
   if (otherText[detected]) document.querySelector("[data-other-text]").textContent = otherText[detected];
-  showOS(detected === "windows" || detected === "linux" ? detected : "other");
+  showOS(["windows", "linux", "mac"].includes(detected) ? detected : "other");
   switcher.hidden = false;
   switcher.addEventListener("click", e => {
     const b = e.target.closest("button[data-os]");
@@ -550,6 +586,7 @@ sh install.sh</code></pre>
   });
   // In the Install section, put Windows first for Windows visitors.
   if (detected === "windows") document.querySelector("[data-install-col]").classList.add("os-first");
+  if (detected === "mac") document.querySelector("[data-install-col]").classList.add("mac-first");
 
   // Copy buttons next to the install commands.
   document.querySelectorAll("[data-copy]").forEach(btn => {
