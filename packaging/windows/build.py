@@ -48,8 +48,11 @@ TYPELIB_DLLS = [
     "libcairo-gobject-2.dll", "libgdk_pixbuf-2.0-0.dll", "libgirepository-2.0-0.dll",
     "libfreetype-6.dll",
 ]
-# PNG only: GTK draws the symbolic SVG icons itself, so librsvg (12 MB) stays out.
+# PNG for icons, plus the formats a signature picture may come in. No SVG:
+# GTK draws the symbolic icons itself, so librsvg (12 MB) stays out.
 PIXBUF_LOADERS = ["libpixbufloader-png.dll"]
+PIXBUF_LOADERS_OPTIONAL = ["libpixbufloader-jpeg.dll", "libpixbufloader-gif.dll",
+                           "libpixbufloader-bmp.dll", "libpixbufloader-tiff.dll"]
 HELPERS = ["gspawn-win64-helper.exe", "gspawn-win64-helper-console.exe"]
 
 # Standard library parts LibreFirma never imports.
@@ -176,13 +179,16 @@ def main():
     for name in TYPELIBS:
         shutil.copy2(PREFIX / "lib" / "girepository-1.0" / f"{name}.typelib", gir)
 
-    # Image loaders (PNG, and SVG for icons).
+    # Image loaders.
     loaders_rel = Path("lib/gdk-pixbuf-2.0/2.10.0")
     (dest / loaders_rel / "loaders").mkdir(parents=True)
-    for name in PIXBUF_LOADERS:
-        shutil.copy2(PREFIX / loaders_rel / "loaders" / name, dest / loaders_rel / "loaders")
+    src_loaders = PREFIX / loaders_rel / "loaders"
+    loaders = PIXBUF_LOADERS + [n for n in PIXBUF_LOADERS_OPTIONAL if (src_loaders / n).exists()]
+    for name in loaders:
+        shutil.copy2(src_loaders / name, dest / loaders_rel / "loaders")
+    print("pixbuf loaders:", ", ".join(loaders))
     cache = (PREFIX / loaders_rel / "loaders.cache").read_text(encoding="utf-8")
-    blocks = [b for b in cache.split("\n\n") if any(n in b for n in PIXBUF_LOADERS)]
+    blocks = [b for b in cache.split("\n\n") if any(n in b for n in loaders)]
     (dest / loaders_rel / "loaders.cache").write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
 
     # DLLs: everything reachable from what we ship, found in the MSYS2 prefix

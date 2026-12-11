@@ -54,6 +54,23 @@ data = document.apply_edits(data, {}, [document.FreeText(0, (72, 72, 100, 16), "
 out = signing.sign_bytes(data, c.signer, signing.Placement(0, (300, 700, 200, 54)), "Firmado")
 sigs = document.analyse(out).signatures
 assert sigs and sigs[0].intact, sigs
+# A picture in the mark: save a JPEG and a PNG, import them as the user would.
+os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"] = tmp
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, GLib
+px = bytes(b for i in range(90 * 30) for b in ((20, 40, 160, 255) if i % 7 else (0, 0, 0, 0)))
+pb = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(px), GdkPixbuf.Colorspace.RGB, True, 8, 90, 30, 360)
+pb.savev(os.path.join(tmp, "p.png"), "png", [], [])
+pb.composite_color_simple(90, 30, GdkPixbuf.InterpType.NEAREST, 255, 8, 0xffffff, 0xffffff) \
+    .savev(os.path.join(tmp, "p.jpg"), "jpeg", ["quality"], ["90"])
+from librefirma import picture
+for name in ("p.jpg", "p.png"):
+    pic = picture.load(picture.import_file(os.path.join(tmp, name)))
+    assert (pic.width, pic.height) == (90, 30), (name, pic.width, pic.height)
+    out = signing.sign_bytes(out, c.signer, signing.Placement(0, (300, 600, 280, 60)),
+                             "Firmado" if name == "p.png" else "", picture=pic)
+sigs = document.analyse(out).signatures
+assert len(sigs) == 3 and all(s.intact for s in sigs), sigs
 if sys.platform == "win32":
     import platform
     pretty = f"Windows {platform.version()}"
