@@ -32,6 +32,7 @@ STAMP_BORDER = 0.8  # pt
 STAMP_FONT_SIZE = 10
 STAMP_LEADING = 1.25  # line height as a multiple of the font size
 STAMP_INK = (0.13, 0.15, 0.20)
+PICTURE_SHARE = 0.4  # widest the picture may get beside text, of the inner width
 
 
 class SigningError(Exception):
@@ -50,6 +51,78 @@ class Placement:
     page_index: int
     rect: tuple[float, float, float, float]
     field_name: str | None = None  # an existing, empty signature field
+
+
+@dataclass(frozen=True, eq=False)
+class Picture:
+    """A decoded picture for the mark: 8-bit rows, RGB or RGBA, no padding."""
+
+    width: int
+    height: int
+    channels: int  # 3 or 4
+    data: bytes
+
+    def split(self) -> tuple[bytes, bytes | None]:
+        """RGB samples and, if any pixel is see-through, the alpha samples."""
+        if self.channels == 3:
+            return bytes(self.data), None
+        px = self.data
+        rgb = bytearray(self.width * self.height * 3)
+        rgb[0::3], rgb[1::3], rgb[2::3] = px[0::4], px[1::4], px[2::4]
+        alpha = bytes(px[3::4])
+        if alpha.count(255) == len(alpha):
+            alpha = None
+        return bytes(rgb), alpha
+
+
+def picture_layout(width: float, height: float, picture: Picture | None, has_text: bool):
+    """Where the picture and the text go in a mark of `width` x `height` pt.
+
+    Returns ((x, y, w, h) of the picture from the top-left corner, or None,
+    and the left edge of the text). With text the picture sits on the left at
+    full inner height, at most PICTURE_SHARE of the width; alone it is
+    centred. Shared by the PDF appearance and the on-screen preview.
+    """
+    m = STAMP_MARGIN
+    inner_w, inner_h = width - 2 * m, height - 2 * m
+    if picture is None or inner_w <= 0 or inner_h <= 0:
+        return None, m
+    aspect = picture.width / picture.height
+    if has_text:
+        area_w, area_h = min(inner_h * aspect, inner_w * PICTURE_SHARE), inner_h
+    else:
+        area_w, area_h = inner_w, inner_h
+    k = min(area_w / picture.width, area_h / picture.height)
+    w, h = picture.width * k, picture.height * k
+    x = m if has_text else m + (inner_w - w) / 2
+    y = m + (inner_h - h) / 2
+    return (x, y, w, h), (x + w + m if has_text else m)
+
+
+def _image_xobject(writer, picture: Picture):
+    """The picture as a PDF image (Flate-compressed RGB, alpha as /SMask)."""
+    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils.generic import pdf_name
+
+    rgb, alpha = picture.split()
+
+    def image(data, colorspace):
+        stream = generic.StreamObject(generic.DictionaryObject({
+            pdf_name("/Type"): pdf_name("/XObject"),
+            pdf_name("/Subtype"): pdf_name("/Image"),
+            pdf_name("/Width"): generic.NumberObject(picture.width),
+            pdf_name("/Height"): generic.NumberObject(picture.height),
+            pdf_name("/ColorSpace"): pdf_name(colorspace),
+            pdf_name("/BitsPerComponent"): generic.NumberObject(8),
+            pdf_name("/Interpolate"): generic.BooleanObject(True),
+        }), stream_data=data)
+        stream.compress()
+        return stream
+
+    img = image(rgb, "/DeviceRGB")
+    if alpha is not None:
+        img[pdf_name("/SMask")] = writer.add_object(image(alpha, "/DeviceGray"))
+    return writer.add_object(img)
 
 
 def resolve_text(template: str, name: str, date_format: str, when: datetime | None = None) -> str:
@@ -148,10 +221,14 @@ def _rotated_style_class():
     rotated by 90 degrees the stamp would be drawn sideways. We lay the text out
     in the displayed orientation and give the appearance stream a /Matrix that
     turns it back; viewers then fit the rotated BBox into the widget /Rect.
+
+    It also draws the optional picture, left of the text (see picture_layout).
     """
     from dataclasses import dataclass
 
-    from pyhanko.pdf_utils import generic
+    from pyhanko.pdf_utils import generic, layout
+    from pyhanko.pdf_utils.content import ResourceType
+    from pyhanko.pdf_utils.generic import pdf_name
     from pyhanko.pdf_utils.layout import BoxConstraints
     from pyhanko.stamp import TextStampStyle
     from pyhanko.stamp.text import TextStamp
@@ -159,6 +236,33 @@ def _rotated_style_class():
     matrices = {90: (0, 1, -1, 0), 180: (-1, 0, 0, -1), 270: (0, -1, 1, 0)}
 
     class _RotatedTextStamp(TextStamp):
+        def _layout(self):
+            return picture_layout(self.box.width, self.box.height,
+                                  self.style.picture, self.style.has_text)
+
+        def _inner_content_layout_rule(self):
+            rule = super()._inner_content_layout_rule()
+            _, left = self._layout()
+            m = STAMP_MARGIN
+            return layout.SimpleBoxLayoutRule(
+                x_align=rule.x_align, y_align=rule.y_align,
+                margins=layout.Margins(left=left, right=m, top=m, bottom=m),
+                inner_content_scaling=rule.inner_content_scaling,
+            )
+
+        def _render_inner_content(self):
+            commands = []
+            rect, _ = self._layout()
+            if rect is not None:
+                x, y, w, h = rect
+                self.set_resource(category=ResourceType.XOBJECT, name=pdf_name("/LFPicture"),
+                                  value=_image_xobject(self.writer, self.style.picture))
+                commands.append(b"q %g 0 0 %g %g %g cm /LFPicture Do Q"
+                                % (w, h, x, self.box.height - y - h))
+            if self.style.has_text:
+                commands.extend(super()._render_inner_content())
+            return commands
+
         def as_form_xobject(self):
             xobj = super().as_form_xobject()
             m = matrices.get(self.style.page_rotation)
@@ -171,6 +275,8 @@ def _rotated_style_class():
     @dataclass(frozen=True)
     class RotationAwareStampStyle(TextStampStyle):
         page_rotation: int = 0
+        picture: Picture | None = None
+        has_text: bool = True
 
         def create_stamp(self, writer, box, text_params):
             if self.page_rotation in (90, 270) and box.width_defined and box.height_defined:
@@ -180,7 +286,8 @@ def _rotated_style_class():
     return RotationAwareStampStyle
 
 
-def _stamp_style(border: bool, rotation: int = 0):
+def _stamp_style(border: bool, rotation: int = 0, picture: Picture | None = None,
+                 has_text: bool = True):
     from pyhanko.pdf_utils import layout
     from pyhanko.pdf_utils.text import TextBoxStyle
 
@@ -216,6 +323,8 @@ def _stamp_style(border: bool, rotation: int = 0):
             inner_content_scaling=layout.InnerScaling.STRETCH_TO_FIT,
         ),
         page_rotation=rotation % 360,
+        picture=picture,
+        has_text=has_text,
     )
 
 
@@ -262,8 +371,15 @@ def sign_bytes(
     location: str = "",
     signer_name: str = "",
     password: str | None = None,
+    picture: Picture | None = None,
 ) -> bytes:
-    """Return `data` with a visible PAdES signature appended as a new revision."""
+    """Return `data` with a visible PAdES signature appended as a new revision.
+
+    `picture`, if given, is drawn left of the text (or alone if `text` is blank).
+    """
+    has_text = bool(text.strip())
+    if not has_text and picture is None:
+        raise SigningError("The signature needs some text or a picture")
     from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
     from pyhanko.pdf_utils.misc import PdfError
     from pyhanko.sign import fields, signers
@@ -307,7 +423,7 @@ def sign_bytes(
         pdf_signer = signers.PdfSigner(
             meta,
             signer=signer,
-            stamp_style=_stamp_style(border, rotation),
+            stamp_style=_stamp_style(border, rotation, picture, has_text),
             new_field_spec=field_spec,
         )
         pdf_signer.sign_pdf(

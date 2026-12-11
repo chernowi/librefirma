@@ -21,6 +21,7 @@ PAD = 28  # px around the page
 PAD_TOP = 60  # room for the floating hint
 PAD_BOTTOM = 72  # room for the page navigation
 DEFAULT_BOX = (200.0, 54.0)  # pt
+DEFAULT_BOX_PICTURE = (280.0, 60.0)  # pt, room for a picture beside the text
 MIN_BOX = (40.0, 16.0)  # pt
 HANDLE_R = 6.0  # px
 
@@ -98,6 +99,8 @@ class PageView(Gtk.Widget):
         self.placement: signing.Placement | None = None
         self.stamp_text = ""
         self.border = True
+        self.picture: signing.Picture | None = None
+        self._picture_texture = None
         self.tool = "sign"  # or "text"
         self.text_size = 11.0
         self.allow_text = True
@@ -183,9 +186,17 @@ class PageView(Gtk.Widget):
         self._rebuild_children()
         self.queue_draw()
 
-    def set_stamp(self, text: str, border: bool):
+    def set_stamp(self, text: str, border: bool, picture: signing.Picture | None = None):
         self.stamp_text = text
         self.border = border
+        if picture is not self.picture:
+            self.picture = picture
+            self._picture_texture = None
+            if picture is not None:
+                fmt = Gdk.MemoryFormat.R8G8B8A8 if picture.channels == 4 else Gdk.MemoryFormat.R8G8B8
+                self._picture_texture = Gdk.MemoryTexture.new(
+                    picture.width, picture.height, fmt,
+                    GLib.Bytes.new(picture.data), picture.width * picture.channels)
         self.queue_draw()
 
     def set_tool(self, tool: str):
@@ -630,7 +641,7 @@ class PageView(Gtk.Widget):
             if self.placement and not self.placement.field_name:
                 bw, bh = self.placement.rect[2:]
             else:
-                bw, bh = DEFAULT_BOX
+                bw, bh = DEFAULT_BOX_PICTURE if self.picture else DEFAULT_BOX
             rect = self._clamp((pu - bw / 2, pv - bh / 2, bw, bh))
             self.placement = signing.Placement(self.page_index, rect)
             mode = "move"
@@ -771,6 +782,9 @@ class PageView(Gtk.Widget):
             area = Graphene.Rect().init(bx - 12, by - 12, bw + 24, bh + 24)
             cr = snapshot.append_cairo(area)
             self._draw_box(cr, bx, by, bw, bh, s)
+            self._draw_picture(snapshot, bx, by, bw, bh, s)
+            if not self.placement.field_name:
+                self._draw_handle(snapshot.append_cairo(area), bx + bw, by + bh)
 
     def _draw_sig_field(self, cr, x, y, w, h):
         accent = self._accent()
@@ -795,7 +809,6 @@ class PageView(Gtk.Widget):
     def _draw_box(self, cr, bx, by, bw, bh, s):
         accent = self._accent()
         ink = signing.STAMP_INK
-        fixed = self.placement.field_name is not None
 
         cr.set_source_rgba(*accent, 0.12 if self._hover or self._drag else 0.07)
         cr.rectangle(bx, by, bw, bh)
@@ -817,15 +830,29 @@ class PageView(Gtk.Widget):
             cr.stroke()
         self._draw_text(cr, bx, by, bw, bh, s)
 
-        if not fixed:
-            hx, hy = bx + bw, by + bh
-            cr.new_path()
-            cr.arc(hx, hy, HANDLE_R, 0, 2 * math.pi)
-            cr.set_source_rgb(1, 1, 1)
-            cr.fill_preserve()
-            cr.set_source_rgb(*accent)
-            cr.set_line_width(1.5)
-            cr.stroke()
+    def _draw_handle(self, cr, hx, hy):
+        cr.new_path()
+        cr.arc(hx, hy, HANDLE_R, 0, 2 * math.pi)
+        cr.set_source_rgb(1, 1, 1)
+        cr.fill_preserve()
+        cr.set_source_rgb(*self._accent())
+        cr.set_line_width(1.5)
+        cr.stroke()
+
+    def _layout_picture(self, bw, bh, s):
+        has_text = bool(self.stamp_text.strip())
+        return signing.picture_layout(bw / s, bh / s, self.picture, has_text)
+
+    def _draw_picture(self, snapshot, bx, by, bw, bh, s):
+        rect, _ = self._layout_picture(bw, bh, s)
+        if rect is None or self._picture_texture is None:
+            return
+        x, y, w, h = rect
+        bounds = Graphene.Rect().init(bx + x * s, by + y * s, w * s, h * s)
+        if hasattr(snapshot, "append_scaled_texture"):  # GTK 4.10+
+            snapshot.append_scaled_texture(self._picture_texture, Gsk.ScalingFilter.TRILINEAR, bounds)
+        else:
+            snapshot.append_texture(self._picture_texture, bounds)
 
     def _draw_text(self, cr, bx, by, bw, bh, s):
         """Mirror pyHanko's layout: lines at a fixed leading, stretched to fit."""
@@ -835,6 +862,7 @@ class PageView(Gtk.Widget):
         fs = signing.STAMP_FONT_SIZE
         leading = round(fs * signing.STAMP_LEADING)
         m = signing.STAMP_MARGIN
+        _, left = self._layout_picture(bw, bh, s)  # text goes right of a picture
 
         layout = PangoCairo.create_layout(cr)
         opts = cairo.FontOptions()
@@ -851,7 +879,7 @@ class PageView(Gtk.Widget):
         nat_w = max(1.0, max(round(w) for w in widths))
         nat_h = leading * len(lines)
 
-        inner_w, inner_h = bw / s - 2 * m, bh / s - 2 * m
+        inner_w, inner_h = bw / s - left - m, bh / s - 2 * m
         if inner_w <= 0 or inner_h <= 0:
             return
         k = min(inner_w / nat_w, inner_h / nat_h)
@@ -867,7 +895,7 @@ class PageView(Gtk.Widget):
             layout.set_text(line, -1)
             baseline = layout.get_baseline() / Pango.SCALE
             cr.save()
-            cr.translate(m, top + (i + 1) * leading * k)
+            cr.translate(left, top + (i + 1) * leading * k)
             cr.scale(k, k)
             cr.move_to(0, -baseline)
             PangoCairo.show_layout(cr, layout)

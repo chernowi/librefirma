@@ -13,9 +13,10 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from . import APP_ID, APP_NAME, VERSION, WEBSITE, certs, document, signing  # noqa: E402
+from . import APP_ID, APP_NAME, VERSION, WEBSITE, certs, document, picture, signing  # noqa: E402
 from .certstore import CertStore  # noqa: E402
 from .pageview import PageView  # noqa: E402
 from .settings import Settings, cache_dir  # noqa: E402
@@ -85,6 +86,20 @@ def _cert_filters():
     return _filters("Certificates (.p12, .pfx)", ["application/x-pkcs12"], ["p12", "pfx"])
 
 
+def _picture_filters():
+    return _filters("Pictures", picture.MIME_TYPES, picture.SUFFIXES)
+
+
+def _thumbnail(path: Path, width: int, height: int) -> Gdk.Texture | None:
+    try:
+        pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), width, height, True)
+    except GLib.Error:
+        return None
+    fmt = Gdk.MemoryFormat.R8G8B8A8 if pb.get_has_alpha() else Gdk.MemoryFormat.R8G8B8
+    return Gdk.MemoryTexture.new(pb.get_width(), pb.get_height(), fmt,
+                                 pb.read_pixel_bytes(), pb.get_rowstride())
+
+
 def _date(dt: datetime | None) -> str:
     return dt.astimezone().strftime("%d/%m/%Y %H:%M") if dt else "unknown date"
 
@@ -114,6 +129,12 @@ class Window(Adw.ApplicationWindow):
         self.pdf = None
         self.pdf_path: Path | None = None
         self.pdf_password: str | None = None
+        self.picture: signing.Picture | None = None
+        try:
+            if picture.stored_path().is_file():
+                self.picture = picture.load(picture.stored_path())
+        except picture.PictureError:
+            pass
         self.info: document.DocumentInfo | None = None
         self._analysis_token = 0
         self._closing_ok = False
@@ -315,6 +336,29 @@ class Window(Adw.ApplicationWindow):
         frame.add_css_class("stamp-frame")
         group.add(frame)
         box.append(group)
+
+        # Picture beside the text
+        group = Adw.PreferencesGroup(
+            title="Picture",
+            description="Optional. A scanned signature, a logo or a seal, shown left of the text.",
+        )
+        self.picture_row = Adw.ActionRow()
+        self.picture_thumb = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=False,
+                                         height_request=40, hexpand=True,
+                                         halign=Gtk.Align.START, valign=Gtk.Align.CENTER,
+                                         margin_top=6, margin_bottom=6)
+        self.picture_row.add_prefix(self.picture_thumb)
+        self.picture_remove = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Remove picture",
+                                         valign=Gtk.Align.CENTER)
+        self.picture_remove.add_css_class("flat")
+        self.picture_remove.connect("clicked", lambda *_: self._remove_picture())
+        self.picture_choose = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.picture_choose.connect("clicked", lambda *_: self._choose_picture())
+        self.picture_row.add_suffix(self.picture_remove)
+        self.picture_row.add_suffix(self.picture_choose)
+        group.add(self.picture_row)
+        box.append(group)
+        self._refresh_picture_row()
 
         group = Adw.PreferencesGroup()
         now = datetime.now()
@@ -935,7 +979,52 @@ class Window(Adw.ApplicationWindow):
 
     def _refresh_stamp(self):
         if hasattr(self, "page_view") and hasattr(self, "border_row"):
-            self.page_view.set_stamp(self._stamp_text(), self.border_row.get_active())
+            self.page_view.set_stamp(self._stamp_text(), self.border_row.get_active(), self.picture)
+
+    # ---- picture --------------------------------------------------------
+
+    def _refresh_picture_row(self):
+        has = self.picture is not None
+        thumb = _thumbnail(picture.stored_path(), 140, 40) if has else None
+        self.picture_thumb.set_paintable(thumb)
+        self.picture_thumb.set_visible(thumb is not None)
+        self.picture_row.set_title("" if has else "No picture")
+        self.picture_row.set_subtitle("" if has else "A PNG with a transparent background looks best")
+        self.picture_row.set_tooltip_text(
+            f"Signature picture, {self.picture.width} × {self.picture.height} pixels" if has else None)
+        self.picture_remove.set_visible(has)
+        self.picture_choose.set_label("Change…" if has else "Choose…")
+
+    def _choose_picture(self):
+        dialog = Gtk.FileDialog(title="Choose a Picture", modal=True)
+        store, default = _picture_filters()
+        dialog.set_filters(store)
+        dialog.set_default_filter(default)
+
+        def done(dlg, result):
+            try:
+                f = dlg.open_finish(result)
+            except GLib.Error:
+                return
+            try:
+                self.picture = picture.load(picture.import_file(f.get_path()))
+            except picture.PictureError as e:
+                self._alert("Couldn't Use the Picture", str(e))
+                return
+            self._picture_changed()
+
+        dialog.open(self, None, done)
+
+    def _remove_picture(self):
+        picture.remove()
+        self.picture = None
+        self._picture_changed()
+        self._toast("Picture removed")
+
+    def _picture_changed(self):
+        self._refresh_picture_row()
+        self._refresh_stamp()
+        self._refresh_state()
 
     # ---- state ----------------------------------------------------------
 
@@ -943,7 +1032,7 @@ class Window(Adw.ApplicationWindow):
         has_doc = self.pdf is not None
         pv = self.page_view
         placement = pv.placement if has_doc else None
-        has_text = bool(self._template().strip())
+        has_text = bool(self._template().strip()) or self.picture is not None
         info = self.info
         text_mode = pv.tool == "text"
 
@@ -1014,7 +1103,7 @@ class Window(Adw.ApplicationWindow):
         elif placement is None:
             status = "Click on the page to place the signature."
         elif not has_text:
-            status = "The signature text is empty."
+            status = "Write some signature text or add a picture."
         else:
             ready = True
             if placement.field_name:
@@ -1104,6 +1193,7 @@ class Window(Adw.ApplicationWindow):
         if cert is not None:
             text = signing.resolve_text(self._template(), cert.holder_name, self._date_format())
             options["signer_name"] = cert.holder_name
+            options["picture"] = self.picture
 
         if cert is not None and hasattr(cert.signer, "hwnd"):
             cert.signer.hwnd = _native_handle(self)  # owner of Windows' PIN prompt
