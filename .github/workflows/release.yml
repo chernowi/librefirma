@@ -128,13 +128,12 @@ jobs:
           path: dist/*.exe
 
   macos:
+    # Apple Silicon only: Homebrew no longer has Intel macOS bottles of GTK.
     strategy:
       matrix:
         include:
           - arch: arm64
             runner: macos-15
-          - arch: x86_64
-            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -153,11 +152,18 @@ jobs:
           pid=$!
           sleep 15
           if ! kill -0 $pid 2>/dev/null; then cat app.log; echo "LibreFirma exited"; exit 1; fi
+          screencapture -x screenshot-macos-${{ matrix.arch }}.png || true
           kill $pid
       - uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
           path: dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-macos-${{ matrix.arch }}
+          path: screenshot-macos-*.png
+          if-no-files-found: ignore
 
   publish:
     needs: [test, flatpak, windows, macos]

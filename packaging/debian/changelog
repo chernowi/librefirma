@@ -1,3 +1,12 @@
+librefirma (0.4.0) stable; urgency=medium
+
+  * An optional picture in the signature mark (a scanned signature, a logo
+    or a seal), shown left of the text or on its own.
+  * macOS port: an app for Apple Silicon Macs, with passwords in
+    the login keychain and Command-key shortcuts.
+
+ -- LibreFirma <chernowi@users.noreply.github.com>  Fri, 11 Dec 2026 20:00:00 +0100
+
 librefirma (0.3.0) stable; urgency=medium
 
   * Windows port: a per-user installer with its own GTK, certificates from

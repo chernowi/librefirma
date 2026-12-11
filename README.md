@@ -1,6 +1,6 @@
 # LibreFirma
 
-A small app for Linux and Windows for filling in and digitally signing PDF
+A small app for Linux, macOS and Windows for filling in and digitally signing PDF
 documents.
 
 ![LibreFirma filling in and signing a form](data/screenshot.png)
@@ -33,6 +33,9 @@ is saved as a new revision of the file, so earlier signatures stay valid.
   their own. Insert the card and Windows asks for its PIN when you sign; the
   key never leaves the card. Passwords of `.p12` files go to Credential
   Manager.
+- **A picture in the mark.** Add a scan of your handwritten signature, a
+  logo or a seal; it appears left of the text, or alone if the text is empty.
+  LibreFirma keeps its own copy, turned upright and shrunk.
 - **Forms.** Text fields, check boxes, radio buttons and drop-downs are
   editable directly on the page. A document's own signature fields show as
   "Click to sign here".
@@ -43,9 +46,26 @@ is saved as a new revision of the file, so earlier signatures stay valid.
   document as an attachment: open it from the panel to read or sign it.
 - **Protected PDFs.** Files with an owner password (restricted editing) can
   be signed; files that need a password to open ask for it.
-- Zoom (Ctrl + scroll), keyboard shortcuts (Ctrl+?), light and dark themes.
+- Zoom (Ctrl + scroll), keyboard shortcuts (Ctrl+?, or ⌘ on a Mac), light and dark themes.
 
 ## Install
+
+### macOS 15 or later (Apple Silicon)
+
+In Terminal:
+
+```sh
+curl -fsSL https://chernowi.github.io/librefirma/install.sh | sh
+```
+
+It puts LibreFirma.app in /Applications (or ~/Applications); run it again to
+update. Or download the
+[disk image](https://github.com/chernowi/librefirma/releases/latest/download/LibreFirma-macos-arm64.dmg)
+and drag the app to Applications. Intel Macs aren't supported: Homebrew, where
+the bundled GTK comes from, no longer builds it for them. The app is not notarized by Apple, so the
+first time open it with right-click › Open. Certificate passwords are kept in
+the login keychain. To build it yourself: `packaging/macos/build.sh` (needs
+Homebrew).
 
 ### Windows 10 and 11
 

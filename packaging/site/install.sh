@@ -15,7 +15,7 @@
 # Ubuntu releases past their end of life have their packages moved to
 # old-releases.ubuntu.com; the installer offers to point APT there first.
 #
-# On macOS it puts LibreFirma.app (Apple Silicon or Intel) in /Applications,
+# On macOS it puts LibreFirma.app (Apple Silicon) in /Applications,
 # or ~/Applications if that isn't writable. Run it again to update.
 #
 # Options: --flatpak (skip APT), --user (per-user install from source with
@@ -201,9 +201,8 @@ run_source_installer() {
 
 # ---- macOS -------------------------------------------------------------
 
-# The oldest macOS each build runs on (that of the Homebrew GTK it bundles).
-MAC_MIN_ARM64=15
-MAC_MIN_X86_64=15
+# The oldest macOS the app runs on (that of the Homebrew GTK it bundles).
+MAC_MIN=15
 
 mac_apps_dir() {
     if [ -w /Applications ]; then echo /Applications; else echo "$HOME/Applications"; fi
@@ -211,13 +210,11 @@ mac_apps_dir() {
 
 install_macos() {
     arch=$(uname -m)
-    case "$arch" in
-        arm64) min=$MAC_MIN_ARM64 ;;
-        x86_64) min=$MAC_MIN_X86_64 ;;
-        *) die "unsupported Mac: $arch" ;;
-    esac
+    # A shell under Rosetta reports x86_64 on Apple Silicon.
+    if [ "$arch" != arm64 ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then arch=arm64; fi
+    [ "$arch" = arm64 ] || die "LibreFirma for macOS needs a Mac with Apple Silicon (M1 or later); Intel Macs aren't supported"
     os=$(sw_vers -productVersion)
-    [ "${os%%.*}" -ge "$min" ] || die "LibreFirma needs macOS $min or later on this Mac (this one has $os)"
+    [ "${os%%.*}" -ge "$MAC_MIN" ] || die "LibreFirma needs macOS $MAC_MIN or later (this Mac has $os)"
     say "Downloading LibreFirma for macOS ($arch)…"
     fetch "https://github.com/$REPO/releases/latest/download/LibreFirma-macos-$arch.dmg" "$TMP/LibreFirma.dmg"
     mkdir "$TMP/mnt"

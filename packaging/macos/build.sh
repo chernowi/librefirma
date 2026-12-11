@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build LibreFirma.app and a .dmg on macOS (Apple Silicon or Intel), from the
+# Build LibreFirma.app and a .dmg on macOS (Apple Silicon), from the
 # top of the repository:
 #
 #   packaging/macos/build.sh        -> dist/LibreFirma-<version>-macos-<arch>.dmg

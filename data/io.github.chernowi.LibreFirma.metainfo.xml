@@ -36,6 +36,13 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.4.0" date="2026-12-11">
+      <description>
+        <p>The signature mark can carry a picture, such as a scan of your handwritten
+        signature, a logo or a seal, shown to the left of the text or on its own. LibreFirma
+        is now also available for macOS.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-09">
       <description>
         <p>Now also for Windows 10 and 11, with an installer that needs no administrator
